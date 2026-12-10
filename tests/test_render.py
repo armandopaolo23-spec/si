@@ -39,7 +39,11 @@ def pantalla():
 def pistas():
     """Todas las pistas que se entregan, para que agregar una quede cubierta."""
     import glob
-    return [cargar(ruta) for ruta in sorted(glob.glob("pistas/*.json"))]
+
+    from nucleo.compases import cargar as cargar_cualquiera
+    rutas = (sorted(glob.glob("pistas/ejercicios/*.json"))
+             + sorted(glob.glob("pistas/*.json")))
+    return [cargar_cualquiera(ruta) for ruta in rutas]
 
 
 def pinto_algo(superficie):
@@ -226,7 +230,7 @@ def test_con_etiquetas_notas_vuelve_el_nombre(pantalla, pistas):
     sesion.empezar(0.0)
     sesion.avanzar(3.0)
     vista = next(n for n in sesion.notas_en_vista() if n.indice == 0)
-    assert renderizador._etiqueta(vista, pistas[0].afinacion) == "E2"
+    assert renderizador._etiqueta(vista.evento, pistas[0].afinacion) == "E2"
 
 
 def test_el_bloque_del_acorde_lleva_solo_el_nombre(pantalla, pistas):
@@ -245,7 +249,7 @@ def test_el_bloque_del_acorde_lleva_solo_el_nombre(pantalla, pistas):
                  if n.evento is primer_acorde)
     for modo in (ETIQUETA_DIGITACION, ETIQUETA_NOTAS):
         assert Renderizador(pantalla, etiquetas=modo)._etiqueta(
-            vista, pista.afinacion) == primer_acorde.nombre
+            vista.evento, pista.afinacion) == primer_acorde.nombre
 
 
 def test_el_diagrama_de_acorde_se_dibuja(pantalla, pistas):
@@ -284,7 +288,7 @@ def test_una_nota_sin_digitacion_posible_cae_en_el_nombre(pantalla):
     sesion.avanzar(3.0)
     vista = next(n for n in sesion.notas_en_vista() if n.indice == 0)
     renderizador = Renderizador(pantalla, etiquetas=ETIQUETA_DIGITACION)
-    assert renderizador._etiqueta(vista, pista.afinacion) == "E2"
+    assert renderizador._etiqueta(vista.evento, pista.afinacion) == "E2"
     renderizador.dibujar(sesion)
 
 
@@ -311,3 +315,56 @@ def test_un_menu_con_muchas_pistas_se_dibuja_sin_desbordar(pantalla, pistas):
         renderizador.dibujar(sesion)
         sesion.mover_seleccion(1)
     assert 190 + renderizador._pistas_visibles() * 84 <= renderizador.alto
+
+
+def _pista_de_un_acorde(forma, capo=0):
+    from nucleo.pista import EventoAcorde, Pista
+    evento = EventoAcorde(t=0.0, dur=2.0, nombre="F",
+                          notas=(41, 48, 53, 57, 60, 65), forma=forma)
+    return Pista(titulo="x", bpm=60, eventos=(evento,), capo=capo)
+
+
+def test_la_cejilla_se_dibuja_como_barra(pantalla):
+    """Entre dos cuerdas, en el traste de la cejilla, solo hay color si la
+    barra existe: los puntos sueltos no llegan hasta ahi."""
+    from juego.render import (ACENTO, DIAGRAMA_ALTO_FILA, DIAGRAMA_CUERDAS,
+                              DIAGRAMA_PASO, DIAGRAMA_Y, MARGEN_LATERAL)
+    from nucleo.pista import Cejilla, Forma
+    ancho = DIAGRAMA_PASO * (DIAGRAMA_CUERDAS - 1)
+    x0 = ANCHO - MARGEN_LATERAL + (MARGEN_LATERAL - ancho) / 2
+    entre_5a_y_4a = (int(x0 + 1.5 * DIAGRAMA_PASO),
+                     int(DIAGRAMA_Y + 0.5 * DIAGRAMA_ALTO_FILA))
+
+    def color_con(cejillas):
+        forma = Forma(trastes=(1, 3, 3, 2, 1, 1), dedos=(1, 3, 4, 2, 1, 1),
+                      cejillas=cejillas)
+        sesion = Sesion([_pista_de_un_acorde(forma)], ventana_vista_s=3.0)
+        sesion.empezar(0.0)
+        sesion.avanzar(3.0)
+        Renderizador(pantalla).dibujar(sesion)
+        return pantalla.get_at(entre_5a_y_4a)[:3]
+
+    assert color_con((Cejilla(traste=1, desde=1, hasta=6, dedo=1),)) == ACENTO
+    assert color_con(()) != ACENTO
+
+
+def _hay_color(superficie, color, y_desde, y_hasta):
+    ancho = superficie.get_width()
+    return any(superficie.get_at((x, y))[:3] == color
+               for x in range(0, ancho) for y in range(y_desde, y_hasta))
+
+
+def test_en_modo_espera_dice_que_tocar_mientras_espera(pantalla, pistas):
+    from juego.render import AMBAR
+    from juego.sesion import ESPERA, RITMO
+    pista = next(p for p in pistas if p.titulo.startswith("Ejercicio: Em"))
+    renderizador = Renderizador(pantalla)
+    banda = (renderizador.y_linea - 76, renderizador.y_linea - 52)
+
+    for modo, debe_avisar in ((ESPERA, True), (RITMO, False)):
+        sesion = Sesion([pista], modo=modo, ventana_vista_s=3.0)
+        sesion.empezar(0.0)
+        sesion.avanzar(3.05)
+        assert (sesion.esperando is not None) == debe_avisar
+        renderizador.dibujar(sesion)
+        assert _hay_color(pantalla, AMBAR, *banda) == debe_avisar

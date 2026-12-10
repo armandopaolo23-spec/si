@@ -75,13 +75,43 @@ class EventoNota:
 
 
 @dataclass(frozen=True)
+class Cejilla:
+    """Un dedo que pisa varias cuerdas en el mismo traste."""
+
+    traste: int
+    desde: int          # cuerda mas aguda que cubre (1 = Mi agudo)
+    hasta: int          # cuerda mas grave que cubre
+    dedo: int = None
+
+
+@dataclass(frozen=True)
+class Forma:
+    """Como se arma un acorde con la mano, tal como lo trae canciones.json.
+
+    trastes y dedos van de la 6a a la 1a cuerda, el mismo orden que el
+    diagrama. Los trastes se cuentan desde el capo y None es una cuerda que
+    no se toca; en dedos, None es una cuerda al aire o cubierta por la
+    cejilla.
+    """
+
+    trastes: tuple
+    dedos: tuple
+    cejillas: tuple = ()
+
+
+@dataclass(frozen=True)
 class EventoAcorde:
-    """Un acorde. notas son los pitches que suenan, ya ordenados y sin repetir."""
+    """Un acorde. notas son los pitches que suenan, ya ordenados y sin repetir.
+
+    `forma` es la posicion que trae la pista, si la trae. Sin ella el juego
+    calcula una digitacion a partir de las notas.
+    """
 
     t: float
     dur: float
     nombre: str
     notas: tuple
+    forma: Forma = None
 
     @property
     def tipo(self):
@@ -102,6 +132,9 @@ class Pista:
     bpm: float
     afinacion: tuple = field(default=CUERDAS_ESTANDAR)
     eventos: tuple = field(default=())
+    # Traste donde va el capo. Las notas de los eventos ya lo incluyen; lo
+    # que se cuenta desde el capo son los trastes que se muestran.
+    capo: int = 0
 
     @property
     def duracion(self):
@@ -313,19 +346,23 @@ def desde_dict(datos, origen=None):
                  eventos=tuple(eventos))
 
 
-def cargar(ruta):
-    """Lee y valida una pista desde un archivo .json."""
+def leer_json(ruta):
+    """Lee un .json de pista; los errores salen como PistaInvalida."""
     try:
         texto = open(ruta, encoding="utf-8").read()
     except OSError as error:
         raise PistaInvalida([f"no se pudo leer el archivo: {error}"], str(ruta))
     try:
-        datos = json.loads(texto)
+        return json.loads(texto)
     except json.JSONDecodeError as error:
         raise PistaInvalida(
             [f"el JSON esta mal formado en la linea {error.lineno}, "
              f"columna {error.colno}: {error.msg}"], str(ruta))
-    return desde_dict(datos, origen=str(ruta))
+
+
+def cargar(ruta):
+    """Lee y valida una pista desde un archivo .json."""
+    return desde_dict(leer_json(ruta), origen=str(ruta))
 
 
 def advertencias_de_ritmo(pista, entrada_s):

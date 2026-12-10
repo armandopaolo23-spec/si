@@ -15,9 +15,27 @@ distingue Em de C, porque comparten dos de sus tres notas.
 
 Juntas aciertan 55 de 56 veces el acorde correcto y rechazan 335 de 336
 incorrectos.
+
+Contra que acordes compite el croma
+-----------------------------------
+Contra los de la pista que se esta tocando, no contra todos los conocidos.
+Medido con rasgueos sintetizados de las 53 canciones de canciones.json que
+traen acordes: comparando contra los 156 acordes distintos de esa base, el
+correcto se acepta solo el 36% de las veces, porque siempre aparece otro que
+comparte casi todas sus notas (A y A/B, Am y Cmaj7). Comparando contra los
+de cada cancion se acepta el 87%.
+
+Y el croma solo rechaza si el otro acorde explica lo que sono al menos tan
+bien por presencia. Lo que quedaba de ese 87% eran acordes rechazados por un
+vecino que los contiene: tocar A en una cancion que tambien tiene Amaj7 da
+un croma mas parecido a Amaj7, aunque el sol sostenido de Amaj7 no suene.
+Mirando la presencia de las notas del otro acorde, ese caso se acepta y el
+de La mayor tocado cuando se pedia La menor se sigue rechazando: ahi el La
+mayor tiene todas sus notas y el La menor no.
 """
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
@@ -87,13 +105,25 @@ def similitud(croma_a, croma_b):
     return float(np.dot(croma_a, croma_b))
 
 
-def nombrar(energias):
-    """Acorde abierto al que mas se parece lo que sono, y cuanto."""
+@lru_cache(maxsize=None)
+def _plantilla_de(midis):
+    """plantilla() con memoria: cada acorde de la pista se juzga muchas veces."""
+    return plantilla(midis)
+
+
+def nombrar(energias, acordes=ACORDES_ABIERTOS):
+    """Acorde de `acordes` al que mas se parece lo que sono, y cuanto.
+
+    `acordes` es {nombre: midis}: por defecto los abiertos basicos, y en el
+    juego los de la pista que se esta tocando.
+    """
     medido = croma(energias)
     if not medido.any():
         return None, 0.0
-    nombre = max(PLANTILLAS, key=lambda n: similitud(medido, PLANTILLAS[n]))
-    return nombre, similitud(medido, PLANTILLAS[nombre])
+    plantillas = {nombre: _plantilla_de(tuple(midis))
+                  for nombre, midis in acordes.items()}
+    nombre = max(plantillas, key=lambda n: similitud(medido, plantillas[n]))
+    return nombre, similitud(medido, plantillas[nombre])
 
 
 def notas_presentes(energias, midis, percentil=PERCENTIL_PISO,
@@ -121,21 +151,62 @@ def notas_presentes(energias, midis, percentil=PERCENTIL_PISO,
     return tuple(presentes)
 
 
-def reconocer(energias, midis, fraccion_minima=FRACCION_MINIMA, nombre=None):
+def _fraccion_presente(energias, midis):
+    presentes = notas_presentes(energias, midis)
+    return sum(presentes) / len(presentes) if presentes else 0.0
+
+
+def _rival(energias, midis, fraccion, nombre, acordes):
+    """El acorde de `acordes` que explica lo que sono mejor que el pedido, o None.
+
+    Para ganarle al pedido, otro acorde tiene que superarlo en croma y no
+    quedar atras en presencia. Mirar solo al que el croma pone primero no
+    alcanza: tocando La mayor cuando se pedia La menor, el croma a veces
+    elige un tercer acorde cuyas notas no suenan todas, y el La menor pasaba.
+    """
+    medido = croma(energias)
+    propias = {midi % 12 for midi in midis}
+    parecido = similitud(medido, _plantilla_de(tuple(midis)))
+    for otro, notas in acordes.items():
+        clases = {midi % 12 for midi in notas}
+        # El mismo nombre o las mismas notas con otro nombre (A# y Bb) no
+        # compiten: son el acorde pedido.
+        if otro == nombre or clases == propias:
+            continue
+        if similitud(medido, _plantilla_de(tuple(notas))) <= parecido:
+            continue
+        otra_fraccion = _fraccion_presente(energias, notas)
+        # Un acorde que contiene al pedido y le suma notas (A y Amaj7) gana
+        # solo si de verdad suena mas: en un empate la nota de mas suele
+        # "sonar" por los armonicos de las otras, y rechazar ahi seria
+        # inventar un fallo a quien toco bien.
+        if (otra_fraccion > fraccion
+                or (otra_fraccion == fraccion and not clases > propias)):
+            return otro
+    return None
+
+
+def reconocer(energias, midis, fraccion_minima=FRACCION_MINIMA, nombre=None,
+              acordes=ACORDES_ABIERTOS):
     """Decide si lo que sono es el acorde pedido.
 
     Se exige las dos cosas: que suene la mayoria de las notas pedidas y que
-    el croma coincida con el acorde esperado. La primera sola acepta un La
-    mayor cuando se pedia La menor, porque difieren en una sola nota y todas
-    las demas estan; la segunda sola acepta un Do cuando se pedia Mi menor.
+    ningun otro acorde de `acordes` explique mejor lo que sono (ver _rival).
+    La primera sola acepta un La mayor cuando se pedia La menor, porque
+    difieren en una sola nota y todas las demas estan; la segunda sola
+    acepta un Do cuando se pedia Mi menor.
+
+    `acordes` es {nombre: midis}. En el juego son los de la pista, con el
+    pedido incluido; sin `nombre` solo se mira la presencia.
     """
     presentes = notas_presentes(energias, midis)
     faltantes = tuple(midi for midi, suena in zip(midis, presentes)
                       if not suena)
     fraccion = sum(presentes) / len(presentes) if presentes else 0.0
-    oido, _ = nombrar(energias)
+    oido, _ = nombrar(energias, acordes)
 
-    coincide_el_nombre = nombre is None or oido == nombre
-    acertado = fraccion >= fraccion_minima and coincide_el_nombre
+    acertado = fraccion >= fraccion_minima
+    if acertado and nombre is not None:
+        acertado = _rival(energias, midis, fraccion, nombre, acordes) is None
     return Reconocimiento(acertado=acertado, fraccion=fraccion,
                           faltantes=faltantes, nombre_oido=oido)

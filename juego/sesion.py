@@ -15,6 +15,14 @@ todo fuera de tiempo.
 El ejercicio arranca con el reloj de pista en -ventana_vista_s, de modo que
 la primera nota entra por arriba de la pantalla justo cuando empieza. Asi no
 hace falta una cuenta regresiva aparte.
+
+Los dos modos
+-------------
+En el modo ritmo la pista corre sola y lo que no se toca a tiempo es un
+fallo. En el modo espera la pista se detiene en cada evento hasta que suena
+bien, o hasta que se acaba el tiempo de espera: el tiempo que pasa detenida
+se acumula en una pausa que se descuenta del reloj de pista, asi que al
+seguir no salta hacia adelante.
 """
 
 from dataclasses import dataclass
@@ -23,14 +31,19 @@ from audio.notas import hz_a_nota
 from juego.geometria import (MARGEN_SALIDA_S, VENTANA_VISTA_S,
                              asignacion_de_acorde, carril_de_nota,
                              carriles_de_evento, en_vista)
-from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
-                              FALLO, SIN_ALTURA, Compensacion, Deteccion,
-                              Evaluador, Tolerancias)
+from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION,
+                              ESPERA_S, EXTRA, FALLO, SIN_ALTURA, Compensacion,
+                              Deteccion, Evaluador, EvaluadorEspera,
+                              Tolerancias)
 from nucleo.puntaje import puntos_por_acierto
 
 MENU = "menu"
 JUGANDO = "jugando"
 RESULTADOS = "resultados"
+
+ESPERA = "espera"      # la pista se detiene hasta que suena bien
+RITMO = "ritmo"        # la pista corre sola y califica el tiempo
+MODOS = (ESPERA, RITMO)
 
 PENDIENTE = "pendiente"
 ACERTADA = "acertada"
@@ -72,10 +85,14 @@ class Aviso:
 class Sesion:
     def __init__(self, pistas, tolerancias=None,
                  ventana_vista_s=VENTANA_VISTA_S, desfase_s=0.0,
-                 desfase_acorde_s=0.0):
+                 desfase_acorde_s=0.0, modo=RITMO, espera_s=ESPERA_S):
         if not pistas:
             raise ValueError("la sesion necesita al menos una pista")
+        if modo not in MODOS:
+            raise ValueError(f"modo desconocido: {modo!r}")
         self.pistas = tuple(pistas)
+        self.modo = modo
+        self.espera_s = espera_s
         self.tolerancias = tolerancias or Tolerancias()
         self.ventana_vista_s = ventana_vista_s
         # Compensacion personal, separada para notas y acordes (ver
@@ -95,6 +112,13 @@ class Sesion:
         self._evaluador = None
         self._t_inicio = 0.0
         self._estados = {}
+        # Modo espera: segundos que la pista estuvo detenida, cuantos de esos
+        # son anteriores a la detencion actual, y desde cuando (reloj de
+        # audio) esta detenida en el evento actual.
+        self._pausa = 0.0
+        self._pausa_previa = 0.0
+        self._detenida_desde = None
+        self.esperado_s = 0.0
 
     # ------------------------------------------------------------------ menu
 
@@ -106,6 +130,11 @@ class Sesion:
         if self.estado == MENU:
             self.seleccion = (self.seleccion + delta) % len(self.pistas)
 
+    def cambiar_modo(self):
+        """Alterna entre espera y ritmo. Solo desde el menu."""
+        if self.estado == MENU:
+            self.modo = MODOS[(MODOS.index(self.modo) + 1) % len(MODOS)]
+
     # --------------------------------------------------------------- jugando
 
     def empezar(self, t_audio):
@@ -114,10 +143,19 @@ class Sesion:
         self.puntaje = 0
         self.avisos = []
         self._estados = {}
-        self._evaluador = Evaluador(
-            self.pista_actual, tolerancias=self.tolerancias,
-            compensacion=Compensacion(nota_s=self.desfase_s,
-                                      acorde_s=self.desfase_acorde_s))
+        self._pausa = 0.0
+        self._pausa_previa = 0.0
+        self._detenida_desde = None
+        self.esperado_s = 0.0
+        if self.modo == ESPERA:
+            self._evaluador = EvaluadorEspera(
+                self.pista_actual, tolerancias=self.tolerancias,
+                espera_s=self.espera_s)
+        else:
+            self._evaluador = Evaluador(
+                self.pista_actual, tolerancias=self.tolerancias,
+                compensacion=Compensacion(nota_s=self.desfase_s,
+                                          acorde_s=self.desfase_acorde_s))
         # El reloj de pista empieza en negativo para que la primera nota
         # entre por arriba justo ahora.
         self._t_inicio = t_audio + self.ventana_vista_s
@@ -128,17 +166,21 @@ class Sesion:
         if self.estado != JUGANDO:
             return ()
 
-        self.t_pista = t_audio - self._t_inicio
+        self.t_pista = self._reloj(t_audio)
         detecciones = []
         for ataque in ataques:
-            t = ataque.t - self._t_inicio
+            t = self._en_reloj_de_pista(ataque.t)
             # Lo que suena durante la entrada, antes de la primera nota, no
             # se evalua: seria afinar o acomodarse, no tocar la pista.
             if t >= -self.tolerancias.temporal_s:
                 detecciones.append(Deteccion(t=t, f0=ataque.f0,
                                              energias=ataque.energias))
 
-        resultados = self._evaluador.avanzar(self.t_pista, detecciones)
+        if self.modo == ESPERA:
+            resultados = self._evaluador.avanzar(self.t_pista, detecciones,
+                                                 self.esperado_s)
+        else:
+            resultados = self._evaluador.avanzar(self.t_pista, detecciones)
         for resultado in resultados:
             self._registrar(resultado)
         self._podar_avisos()
@@ -146,6 +188,37 @@ class Sesion:
         if self._evaluador.terminado and self.t_pista > self.pista_actual.duracion:
             self.estado = RESULTADOS
         return resultados
+
+    def _reloj(self, t_audio):
+        """Reloj de pista. En el modo espera se queda quieto en el evento."""
+        t = t_audio - self._t_inicio - self._pausa
+        limite = (self._evaluador.t_detencion if self.modo == ESPERA
+                  else None)
+        if limite is None or t <= limite:
+            self._detenida_desde = None
+            self.esperado_s = 0.0
+            return t
+        if self._detenida_desde is None:
+            self._detenida_desde = t_audio - (t - limite)
+            self._pausa_previa = self._pausa
+        self._pausa += t - limite
+        self.esperado_s = t_audio - self._detenida_desde
+        return limite
+
+    def _en_reloj_de_pista(self, t_audio):
+        """Instante de pista en que sono un ataque.
+
+        El ataque llega unos 200 ms despues de sonar, asi que no alcanza con
+        restar la pausa de ahora: si sono con la pista detenida, sono en el
+        evento que se esperaba. Restando la pausa entera, un golpe tocado
+        esperando el primer acorde caeria antes de t=0 y se descartaria como
+        si fuera de la entrada.
+        """
+        if self._detenida_desde is not None:
+            if t_audio >= self._detenida_desde:
+                return self.t_pista
+            return t_audio - self._t_inicio - self._pausa_previa
+        return t_audio - self._t_inicio - self._pausa
 
     def al_menu(self):
         self.estado = MENU
@@ -184,6 +257,30 @@ class Sesion:
             if evento.tipo == "acorde" and evento.t >= limite:
                 return evento
         return None
+
+    def acorde_siguiente(self):
+        """El acorde que viene despues del que muestra el diagrama, o None."""
+        actual = self.acorde_a_la_vista()
+        if actual is None:
+            return None
+        eventos = self.pista_actual.eventos
+        posterior = False
+        for evento in eventos:
+            if posterior and evento.tipo == "acorde":
+                return evento
+            posterior = posterior or evento is actual
+        return None
+
+    @property
+    def esperando(self):
+        """El evento por el que la pista esta detenida, o None."""
+        if self.estado != JUGANDO or self.modo != ESPERA:
+            return None
+        limite = self._evaluador.t_detencion
+        if limite is None or self.t_pista < limite:
+            return None
+        return self.pista_actual.eventos[
+            self._evaluador.eventos_pendientes()[0]]
 
     def avisos_vigentes(self):
         return tuple(self.avisos)

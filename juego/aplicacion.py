@@ -21,7 +21,8 @@ import pygame
 from audio.analizador import SR, Analizador
 from audio.captura import BLOQUE, Captura
 from juego.render import ALTO, ANCHO, ETIQUETA_DIGITACION, Renderizador
-from juego.sesion import JUGANDO, MENU, RESULTADOS, Sesion
+from juego.sesion import ESPERA, JUGANDO, MENU, RESULTADOS, Sesion
+from nucleo.evaluador import ESPERA_S
 
 FPS = 60
 ESPERA_AVISO_AUDIO_S = 1.0     # sin audio nuevo por mas de esto, se avisa
@@ -42,6 +43,8 @@ def _manejar_teclado(evento, sesion, analizador):
             sesion.mover_seleccion(1)
         elif evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
             sesion.empezar(analizador.t_actual)
+        elif evento.key == pygame.K_m:
+            sesion.cambiar_modo()
     elif sesion.estado == RESULTADOS:
         if evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             sesion.al_menu()
@@ -52,7 +55,8 @@ def _manejar_teclado(evento, sesion, analizador):
 
 def ejecutar(pistas, dispositivo=None, sr=SR, umbral_ruido=None,
              tolerancias=None, ventana_vista_s=None, desfase_s=0.0,
-             desfase_acorde_s=0.0, etiquetas=ETIQUETA_DIGITACION):
+             desfase_acorde_s=0.0, etiquetas=ETIQUETA_DIGITACION,
+             modo=ESPERA, espera_s=ESPERA_S):
     opciones = {} if umbral_ruido is None else {"umbral_ruido": umbral_ruido}
     analizador = Analizador(sr=sr, **opciones)
 
@@ -62,7 +66,8 @@ def ejecutar(pistas, dispositivo=None, sr=SR, umbral_ruido=None,
     if ventana_vista_s is not None:
         argumentos["ventana_vista_s"] = ventana_vista_s
     sesion = Sesion(pistas, desfase_s=desfase_s,
-                    desfase_acorde_s=desfase_acorde_s, **argumentos)
+                    desfase_acorde_s=desfase_acorde_s, modo=modo,
+                    espera_s=espera_s, **argumentos)
 
     pygame.init()
     pantalla = pygame.display.set_mode((ANCHO, ALTO))

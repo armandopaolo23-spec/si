@@ -8,11 +8,14 @@ import glob
 
 import pytest
 
+from nucleo.compases import cargar
 from nucleo.evaluador import ACIERTO, Evaluador, Tolerancias
-from nucleo.pista import cargar
 from nucleo.simulacion import PERFILES, generar_detecciones, reproducir
 
-PISTAS = sorted(glob.glob("pistas/*.json"))
+# Las dos clases de pista que se entregan: los ejercicios escritos evento por
+# evento y las pistas por compases de FORMATO.md.
+PISTAS = (sorted(glob.glob("pistas/ejercicios/*.json"))
+          + sorted(glob.glob("pistas/*.json")))
 
 
 def jugar(ruta, perfil, tolerancias=None, semilla=1):

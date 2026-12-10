@@ -1,0 +1,19 @@
+{
+  "titulo": "Ejercicio: Em, Am y B7",
+  "bpm": 80,
+  "compas": 4,
+  "capo": 0,
+  "secciones": [
+    {"nombre": "Lento", "repetir": 2, "compases": [["Em"], ["Am"], ["B7"], ["Em"]]},
+    {"nombre": "Cambios rápidos", "repetir": 2, "compases": [["Em", "Am"], ["B7", "Em"]]},
+    {"nombre": "Final", "compases": [["Em:3", "B7:1"], ["Em"], ["-"]]}
+  ],
+  "orden": ["Lento", "Cambios rápidos", "Final"],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]},
+  "notas": [
+    {"t": 56, "dur": 1, "cuerda": 6, "traste": 0},
+    {"t": 57, "dur": 1, "cuerda": 5, "traste": 2},
+    {"t": 58, "dur": 1, "cuerda": 4, "traste": 2},
+    {"t": 59, "dur": 1, "cuerda": 3, "traste": 0}
+  ]
+}

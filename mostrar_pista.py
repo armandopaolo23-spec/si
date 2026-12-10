@@ -7,21 +7,25 @@ mano antes de intentar tocarla.
 Con --simular tambien la "toca" con detecciones inventadas y muestra como la
 calificaria el evaluador, sin microfono.
 
+Acepta los dos formatos de pista: los ejercicios escritos evento por evento
+y las pistas por compases de FORMATO.md.
+
 Uso:
-    python3 mostrar_pista.py pistas/01_cuerdas_al_aire.json
-    python3 mostrar_pista.py pistas/*.json          # revisar todas
-    python3 mostrar_pista.py pistas/02_escala_do_mayor.json --simular tarde
-    python3 mostrar_pista.py pistas/02_escala_do_mayor.json --simular todos
+    python3 mostrar_pista.py pistas/ejercicios/01_cuerdas_al_aire.json
+    python3 mostrar_pista.py pistas/ejercicios/*.json    # revisar todas
+    python3 mostrar_pista.py pistas/ejercicio-em-am-b7.json --simular tarde
+    python3 mostrar_pista.py pistas/ejercicio-em-am-b7.json --simular todos
 """
 
 import argparse
 import sys
 
 from audio.notas import hz_a_nota, nombre_midi
-from juego.geometria import digitacion_de_nota
+from juego.geometria import digitacion_de_nota, tablatura
+from nucleo.compases import cargar
 from nucleo.evaluador import (ACIERTO, AFINACION, EXTRA, Evaluador,
                               Tolerancias)
-from nucleo.pista import PistaInvalida, cargar
+from nucleo.pista import PistaInvalida
 from nucleo.simulacion import PERFILES, generar_detecciones, reproducir
 
 
@@ -34,6 +38,8 @@ def columna_notas(evento):
 
 def columna_detalle(evento, afinacion):
     if evento.tipo == "acorde":
+        if evento.forma is not None:
+            return f"acorde {evento.nombre} ({tablatura(evento.forma.trastes)})"
         return f"acorde {evento.nombre}"
     if evento.cuerda is not None and evento.traste is not None:
         return f"{evento.cuerda}a cuerda, traste {evento.traste}"
@@ -47,8 +53,9 @@ def columna_detalle(evento, afinacion):
 
 def mostrar(pista):
     print(pista.titulo)
+    capo = f" | capo en el {pista.capo}" if pista.capo else ""
     print(f"{pista.bpm:g} bpm | afinacion "
-          + " ".join(nombre_midi(m) for m in pista.afinacion)
+          + " ".join(nombre_midi(m) for m in pista.afinacion) + capo
           + f" | {len(pista.eventos)} eventos | {pista.duracion:.2f} s")
     print()
     print(f"{'#':>3}  {'t (s)':>7} {'pulso':>7} {'dur':>6}  {'tipo':<7} "

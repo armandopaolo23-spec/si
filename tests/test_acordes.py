@@ -156,7 +156,7 @@ def test_el_medidor_encuentra_una_nota_sola():
 def test_una_pista_de_acordes_tocada_entera_con_audio():
     """La prueba que importa: rasgueos sintetizados entrando por el motor
     real y saliendo calificados por el evaluador real."""
-    pista = cargar("pistas/03_acordes_basicos.json")
+    pista = cargar("pistas/ejercicios/03_acordes_basicos.json")
     muestras = int((pista.duracion + 1.0) * SR)
     x = np.zeros(muestras)
     for indice, evento in enumerate(pista.eventos):

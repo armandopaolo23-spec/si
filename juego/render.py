@@ -9,7 +9,8 @@ import pygame
 from audio.notas import nombre_midi
 from juego.geometria import (digitacion_de_acorde, digitacion_de_nota,
                              indice_carril, posicion_relativa, tablatura)
-from juego.sesion import (ACERTADA, FALLADA, JUGANDO, MENU, RESULTADOS)
+from juego.sesion import (ACERTADA, ESPERA, FALLADA, JUGANDO, MENU,
+                          RESULTADOS, RITMO)
 from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
                               FALLO, SIN_ALTURA, SIN_EVENTO)
 from nucleo.pista import CUERDAS
@@ -59,6 +60,12 @@ DIAGRAMA_ALTO_FILA = 25
 DIAGRAMA_Y = 190
 DIAGRAMA_RADIO = 8
 
+
+# Como se presenta cada modo en el menu.
+TEXTO_MODO = {
+    ESPERA: "Modo espera: la pista se detiene hasta que suene bien",
+    RITMO: "Modo ritmo: la pista sigue sola y califica el tiempo",
+}
 
 # Que se escribe sobre cada nota que baja.
 ETIQUETA_DIGITACION = "digitacion"   # "6a 0": cuerda y traste
@@ -116,8 +123,11 @@ class Renderizador:
     def _menu(self, sesion):
         self._texto("Tutor de guitarra", (MARGEN_LATERAL, 70),
                     self.fuente_titulo)
-        self._texto("Flechas para elegir, Enter para tocar, Esc para salir",
+        self._texto("Flechas para elegir, Enter para tocar, M para cambiar "
+                    "de modo, Esc para salir",
                     (MARGEN_LATERAL, 118), self.fuente_chica, TEXTO_TENUE)
+        self._texto(TEXTO_MODO[sesion.modo], (MARGEN_LATERAL, 140),
+                    self.fuente_chica, ACENTO)
 
         # Con pistas generadas la lista ya no entra entera: se muestra una
         # ventana que sigue a la seleccion y se avisa que hay mas.
@@ -166,6 +176,7 @@ class Renderizador:
         self._avisos(sesion)
         self._cabecera(sesion)
         self._diagrama(sesion)
+        self._espera(sesion)
         self._pie(sesion)
 
     def _carriles(self, pista):
@@ -178,13 +189,12 @@ class Renderizador:
             self._centrado(etiqueta, x, self.y_linea + 22, self.fuente_chica,
                            _oscurecer(color, 0.75))
 
-    def _etiqueta(self, vista, afinacion):
+    def _etiqueta(self, evento, afinacion):
         """Que decir sobre la nota que baja.
 
         Por defecto la digitacion y no el nombre: para quien recien empieza,
         "6a 0" es una instruccion y "E2" no dice que hacer con las manos.
         """
-        evento = vista.evento
         if evento.tipo == "acorde":
             # Solo el nombre: como se arma la mano lo cuenta el diagrama del
             # costado, que se lee mucho mejor que "x02210" sobre una barra
@@ -228,7 +238,7 @@ class Renderizador:
                                                   vista.evento.cuerda,
                                                   vista.evento.traste))
             if digitacion is None:
-                self._en_el_centro(self._etiqueta(vista, afinacion),
+                self._en_el_centro(self._etiqueta(vista.evento, afinacion),
                                    rect.center, self.fuente_nota)
             else:
                 self._digitacion(rect, *digitacion)
@@ -308,13 +318,22 @@ class Renderizador:
         Para rasguear, una grilla con los dedos se lee de un golpe; un texto
         como "x02210" sobre la barra que baja hay que descifrarlo. Las notas
         sueltas no lo necesitan: ya traen cuerda y traste encima.
+
+        Si la pista trae la posicion (las de canciones.json) se dibuja esa,
+        con los dedos y la cejilla; si no, la que calcula la geometria.
         """
         evento = sesion.acorde_a_la_vista()
         if evento is None:
             return
 
-        trastes = digitacion_de_acorde(evento.notas,
-                                       sesion.pista_actual.afinacion)
+        pista = sesion.pista_actual
+        if evento.forma is not None:
+            trastes = evento.forma.trastes
+            dedos = evento.forma.dedos
+            cejillas = evento.forma.cejillas
+        else:
+            trastes = digitacion_de_acorde(evento.notas, pista.afinacion)
+            dedos, cejillas = (None,) * CUERDAS, ()
         if all(traste is None for traste in trastes):
             # Sin digitacion posible es mejor no dibujar nada que dibujar una
             # grilla vacia, que se leeria como "no se toca ninguna cuerda".
@@ -350,7 +369,8 @@ class Renderizador:
                              (x, y0 + alto), 1)
         for fila in range(DIAGRAMA_FILAS + 1):
             y = y0 + fila * DIAGRAMA_ALTO_FILA
-            # La cejuela es gruesa y solo existe en posicion abierta.
+            # La cejuela es gruesa y solo existe en posicion abierta. Con
+            # capo, esa linea es el capo: los trastes se cuentan desde ahi.
             grosor = 4 if (fila == 0 and primero == 1) else 1
             pygame.draw.line(self.pantalla, TEXTO if grosor > 1 else TEXTO_TENUE,
                              (x0, y), (x0 + ancho, y), grosor)
@@ -358,18 +378,69 @@ class Renderizador:
             self._texto(f"{primero}fr", (x0 + ancho + 6, y0 - 6),
                         self.fuente_chica, TEXTO_TENUE)
 
-        for indice, traste in enumerate(trastes):
-            if not traste:
-                continue
-            fila = traste - primero
-            if not 0 <= fila < DIAGRAMA_FILAS:
-                continue
-            centro = (int(x0 + indice * DIAGRAMA_PASO),
-                      int(y0 + (fila + 0.5) * DIAGRAMA_ALTO_FILA))
-            pygame.draw.circle(self.pantalla, ACENTO, centro, DIAGRAMA_RADIO)
+        def centro_de(indice, traste):
+            return (int(x0 + indice * DIAGRAMA_PASO),
+                    int(y0 + (traste - primero + 0.5) * DIAGRAMA_ALTO_FILA))
 
-        self._centrado(tablatura(trastes), x0 + ancho / 2, y0 + alto + 12,
+        # La cejilla es una barra sobre las cuerdas que cubre; las cuerdas que
+        # pisa solo ella no llevan punto propio.
+        cubiertas = set()
+        for cejilla in cejillas:
+            if not 0 <= cejilla.traste - primero < DIAGRAMA_FILAS:
+                continue
+            izquierda = centro_de(CUERDAS - cejilla.hasta, cejilla.traste)
+            derecha = centro_de(CUERDAS - cejilla.desde, cejilla.traste)
+            barra = pygame.Rect(izquierda[0] - DIAGRAMA_RADIO,
+                                izquierda[1] - DIAGRAMA_RADIO,
+                                derecha[0] - izquierda[0] + 2 * DIAGRAMA_RADIO,
+                                2 * DIAGRAMA_RADIO)
+            pygame.draw.rect(self.pantalla, ACENTO, barra,
+                             border_radius=DIAGRAMA_RADIO)
+            if cejilla.dedo:
+                self._en_el_centro(str(cejilla.dedo), izquierda,
+                                   self.fuente_cuerda, FONDO)
+            for cuerda in range(cejilla.desde, cejilla.hasta + 1):
+                cubiertas.add((CUERDAS - cuerda, cejilla.traste))
+
+        for indice, traste in enumerate(trastes):
+            if not traste or not 0 <= traste - primero < DIAGRAMA_FILAS:
+                continue
+            if (indice, traste) in cubiertas and not dedos[indice]:
+                continue
+            centro = centro_de(indice, traste)
+            pygame.draw.circle(self.pantalla, ACENTO, centro, DIAGRAMA_RADIO)
+            if dedos[indice]:
+                self._en_el_centro(str(dedos[indice]), centro,
+                                   self.fuente_cuerda, FONDO)
+
+        y = y0 + alto + 12
+        self._centrado(tablatura(trastes), x0 + ancho / 2, y,
                        self.fuente_chica, TEXTO_TENUE)
+        if pista.capo:
+            y += 22
+            self._centrado(f"capo en el {pista.capo}", x0 + ancho / 2, y,
+                           self.fuente_chica, AMBAR)
+
+        siguiente = sesion.acorde_siguiente()
+        if siguiente is not None:
+            y += 34
+            self._centrado("sigue", x0 + ancho / 2, y, self.fuente_chica,
+                           TEXTO_TENUE)
+            self._centrado(siguiente.nombre, x0 + ancho / 2, y + 18,
+                           self.fuente)
+
+    def _espera(self, sesion):
+        """En el modo espera, que es lo que la pista esta esperando."""
+        evento = sesion.esperando
+        if evento is None:
+            return
+        texto = "Toca " + self._etiqueta(evento, sesion.pista_actual.afinacion)
+        self._centrado(texto, self.ancho // 2, self.y_linea - 64,
+                       self.fuente, AMBAR)
+        if sesion.espera_s:
+            restante = max(sesion.espera_s - sesion.esperado_s, 0.0)
+            self._centrado(f"se salta en {restante:.0f} s", self.ancho // 2,
+                           self.y_linea - 38, self.fuente_chica, TEXTO_TENUE)
 
     def _pie(self, sesion):
         y = self.alto - 26
@@ -386,8 +457,8 @@ class Renderizador:
     def _resultados(self, sesion):
         resumen = sesion.resumen
         self._texto("Resultados", (MARGEN_LATERAL, 50), self.fuente_titulo)
-        self._texto(sesion.pista_actual.titulo, (MARGEN_LATERAL, 98),
-                    self.fuente_chica, TEXTO_TENUE)
+        self._texto(f"{sesion.pista_actual.titulo}   (modo {sesion.modo})",
+                    (MARGEN_LATERAL, 98), self.fuente_chica, TEXTO_TENUE)
 
         precision = (100.0 * resumen.aciertos / resumen.total
                      if resumen.total else 0.0)
@@ -400,11 +471,13 @@ class Renderizador:
             ("Racha maxima", f"{resumen.racha_maxima}"),
         ]
         # Notas y rasgueos tienen sesgos distintos y se compensan por
-        # separado, asi que se informan por separado.
-        if resumen.aciertos_notas:
+        # separado, asi que se informan por separado. En el modo espera el
+        # tiempo no se califica y no hay nada que informar.
+        ritmo = sesion.modo != ESPERA
+        if ritmo and resumen.aciertos_notas:
             filas.append(("Notas, en promedio",
                           _texto_tiempo(resumen.error_temporal_notas_s)))
-        if resumen.aciertos_acordes:
+        if ritmo and resumen.aciertos_acordes:
             filas.append(("Acordes, en promedio",
                           _texto_tiempo(resumen.error_temporal_acordes_s)))
         if resumen.aciertos_notas:
@@ -421,8 +494,8 @@ class Renderizador:
             y += 38
 
         opciones = []
-        notas = sesion.desfase_sugerido_notas_ms
-        acordes = sesion.desfase_sugerido_acordes_ms
+        notas = sesion.desfase_sugerido_notas_ms if ritmo else None
+        acordes = sesion.desfase_sugerido_acordes_ms if ritmo else None
         if notas is not None:
             opciones.append(f"--desfase-ms {notas}")
         if acordes is not None:

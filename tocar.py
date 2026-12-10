@@ -5,14 +5,21 @@ Requiere pygame, que no hace falta para las fases anteriores:
     pip install -r requirements.txt
 
 Uso:
-    python3 tocar.py                       # pistas/ y pistas/generadas/
-    python3 tocar.py pistas/01_*.json      # solo las que se indiquen
+    python3 tocar.py                       # todas las pistas
+    python3 tocar.py pistas/ejercicio-em-am-b7.json   # solo las indicadas
+    python3 tocar.py --modo ritmo          # la pista no espera
+    python3 tocar.py --espera-ms 5000      # cuanto espera cada acorde
     python3 tocar.py --dispositivo 3
     python3 tocar.py --umbral 0.004        # el que sugiera --calibrar
     python3 tocar.py --vista 2.0           # segundos de pista en pantalla
 
+Las pistas salen de tres lugares: pistas/ejercicios/ (los ejercicios del
+juego), pistas/ (las escritas por compases, ver FORMATO.md) y
+pistas/generadas/ (las de generar_pista.py).
+
 Controles:
-    menu        flechas para elegir, Enter para tocar, Esc para salir
+    menu        flechas para elegir, Enter para tocar, M para cambiar de
+                modo, Esc para salir
     jugando     Esc para volver al menu
     resultados  Enter para el menu, R para repetir
 """
@@ -22,15 +29,18 @@ import glob
 import sys
 
 from audio.analizador import SR
-from nucleo.evaluador import Tolerancias
-from nucleo.pista import PistaInvalida, cargar
+from nucleo.compases import cargar, cargar_canciones
+from nucleo.evaluador import ESPERA_S, Tolerancias
+from nucleo.pista import PistaInvalida
 
 
 def rutas_de_pistas(argumentos):
     if argumentos:
         return argumentos
-    # Primero las de ejemplo y despues las que haya hecho generar_pista.py.
-    encontradas = (sorted(glob.glob("pistas/*.json"))
+    # Primero los ejercicios del juego, despues las pistas por compases y al
+    # final las que haya hecho generar_pista.py.
+    encontradas = (sorted(glob.glob("pistas/ejercicios/*.json"))
+                   + sorted(glob.glob("pistas/*.json"))
                    + sorted(glob.glob("pistas/generadas/*.json")))
     if not encontradas:
         raise SystemExit("No hay pistas en pistas/. Indica los archivos a mano.")
@@ -85,10 +95,21 @@ def main():
     ap.add_argument("--desfase-acorde-ms", type=float, default=0.0,
                     help="lo mismo para los rasgueos, que se miden aparte "
                          "porque el barrido adelanta la primera cuerda")
+    ap.add_argument("--modo", choices=("espera", "ritmo"), default="espera",
+                    help="espera (por defecto): la pista se detiene en cada "
+                         "acorde o nota hasta que suene bien; ritmo: sigue "
+                         "sola y califica el tiempo. En el menu se cambia "
+                         "con M")
+    ap.add_argument("--espera-ms", type=float, default=ESPERA_S * 1000,
+                    help="en el modo espera, cuanto espera cada evento antes "
+                         "de saltarlo como fallo (por defecto "
+                         f"{ESPERA_S * 1000:.0f}; 0 = sin limite)")
     args = ap.parse_args()
 
     try:
-        pistas = [cargar(ruta) for ruta in rutas_de_pistas(args.rutas)]
+        canciones = cargar_canciones()
+        pistas = [cargar(ruta, canciones)
+                  for ruta in rutas_de_pistas(args.rutas)]
     except PistaInvalida as error:
         print(error, file=sys.stderr)
         sys.exit(1)
@@ -113,7 +134,8 @@ def main():
             ventana_vista_s=args.vista,
             desfase_s=args.desfase_ms / 1000.0,
             desfase_acorde_s=args.desfase_acorde_ms / 1000.0,
-            etiquetas=args.etiquetas)
+            etiquetas=args.etiquetas, modo=args.modo,
+            espera_s=args.espera_ms / 1000.0)
     except RuntimeError as error:
         print(error, file=sys.stderr)
         sys.exit(1)

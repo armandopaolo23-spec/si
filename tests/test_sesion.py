@@ -188,7 +188,7 @@ def test_una_nota_fallada_sigue_en_pantalla_cuando_se_marca():
 
 
 def test_cada_nota_en_vista_trae_su_carril():
-    s = sesion([cargar("pistas/01_cuerdas_al_aire.json")], ventana_vista_s=3.0)
+    s = sesion([cargar("pistas/ejercicios/01_cuerdas_al_aire.json")], ventana_vista_s=3.0)
     s.empezar(0.0)
     s.avanzar(3.0)
     for vista in s.notas_en_vista():
@@ -209,7 +209,7 @@ def test_el_progreso_va_de_cero_a_uno():
 
 def test_un_acierto_deja_un_aviso_en_su_carril():
     from audio.notas import midi_a_hz
-    s = sesion([cargar("pistas/01_cuerdas_al_aire.json")], ventana_vista_s=3.0)
+    s = sesion([cargar("pistas/ejercicios/01_cuerdas_al_aire.json")], ventana_vista_s=3.0)
     s.empezar(0.0)
     s.avanzar(3.0, [AtaqueFalso(3.0, midi_a_hz(40))])   # E2, 6a cuerda
     avisos = s.avisos_vigentes()
@@ -281,7 +281,7 @@ def test_fallar_todo_deja_el_puntaje_en_cero():
 
 def test_una_pasada_perfecta_de_punta_a_punta():
     """Integracion: la sesion con detecciones perfectas acierta todo."""
-    pista = cargar("pistas/02_escala_do_mayor.json")
+    pista = cargar("pistas/ejercicios/02_escala_do_mayor.json")
     s = Sesion([pista], ventana_vista_s=3.0)
     s.empezar(0.0)
     detecciones = generar_detecciones(pista, PERFILES["perfecto"])
@@ -336,7 +336,7 @@ def tocar_pista_mixta(adelanto_notas, adelanto_acordes, desfase_acorde=0.0):
     """La pista 4, con notas y rasgueos corridos cada uno a su manera."""
     from audio.notas import midi_a_hz
     from nucleo.simulacion import energias_de
-    pista = cargar("pistas/04_acordes_y_melodia.json")
+    pista = cargar("pistas/ejercicios/04_acordes_y_melodia.json")
     s = sesion([pista], ventana_vista_s=3.0, desfase_acorde_s=desfase_acorde)
     s.empezar(0.0)
     for evento in pista.eventos:
@@ -423,7 +423,7 @@ def test_una_nota_que_no_suena_clara_lo_dice():
 # ------------------------------------------------------- diagrama de acorde
 
 def test_una_pista_de_solo_punteo_no_tiene_acorde_que_mostrar():
-    s = sesion([cargar("pistas/02_escala_do_mayor.json")], ventana_vista_s=3.0)
+    s = sesion([cargar("pistas/ejercicios/02_escala_do_mayor.json")], ventana_vista_s=3.0)
     s.empezar(0.0)
     s.avanzar(3.0)
     assert s.acorde_a_la_vista() is None
@@ -431,7 +431,7 @@ def test_una_pista_de_solo_punteo_no_tiene_acorde_que_mostrar():
 
 def test_el_diagrama_muestra_el_acorde_que_viene():
     """Desde el arranque, antes incluso de que el acorde entre en pantalla."""
-    pista = cargar("pistas/04_acordes_y_melodia.json")
+    pista = cargar("pistas/ejercicios/04_acordes_y_melodia.json")
     s = sesion([pista], ventana_vista_s=3.0)
     s.empezar(0.0)
     s.avanzar(3.0)
@@ -441,7 +441,7 @@ def test_el_diagrama_muestra_el_acorde_que_viene():
 
 def test_el_acorde_sigue_visible_un_rato_despues_de_tocarlo():
     """Para poder comprobar la posicion de la mano recien hecha."""
-    pista = cargar("pistas/04_acordes_y_melodia.json")
+    pista = cargar("pistas/ejercicios/04_acordes_y_melodia.json")
     primero = next(e for e in pista.eventos if e.tipo == "acorde")
     s = sesion([pista], ventana_vista_s=3.0)
     s.empezar(0.0)
@@ -450,7 +450,7 @@ def test_el_acorde_sigue_visible_un_rato_despues_de_tocarlo():
 
 
 def test_el_diagrama_pasa_al_acorde_siguiente():
-    pista = cargar("pistas/04_acordes_y_melodia.json")
+    pista = cargar("pistas/ejercicios/04_acordes_y_melodia.json")
     acordes = [e for e in pista.eventos if e.tipo == "acorde"]
     s = sesion([pista], ventana_vista_s=3.0)
     s.empezar(0.0)
@@ -459,7 +459,7 @@ def test_el_diagrama_pasa_al_acorde_siguiente():
 
 
 def test_al_final_de_la_pista_ya_no_hay_acorde():
-    pista = cargar("pistas/04_acordes_y_melodia.json")
+    pista = cargar("pistas/ejercicios/04_acordes_y_melodia.json")
     s = sesion([pista], ventana_vista_s=3.0)
     s.empezar(0.0)
     s.avanzar(3.0 + pista.duracion + 1.0)
@@ -474,7 +474,7 @@ def energias_de_acorde(midis):
 
 
 def test_un_rasgueo_correcto_acierta_el_acorde():
-    pista = cargar("pistas/03_acordes_basicos.json")
+    pista = cargar("pistas/ejercicios/03_acordes_basicos.json")
     primero = pista.eventos[0]
     s = sesion([pista], ventana_vista_s=3.0)
     s.empezar(0.0)
@@ -486,7 +486,7 @@ def test_un_rasgueo_correcto_acierta_el_acorde():
 
 def test_un_acorde_con_una_cuerda_floja_avisa_cual():
     """La devolucion que sirve para aprender es que cuerda no sono."""
-    pista = cargar("pistas/03_acordes_basicos.json")
+    pista = cargar("pistas/ejercicios/03_acordes_basicos.json")
     primero = pista.eventos[0]           # Em: 6a 5a 4a 3a 2a 1a
     sin_la_tercera = [m for m in primero.notas if m != 55]
     s = sesion([pista], ventana_vista_s=3.0)
@@ -498,7 +498,7 @@ def test_un_acorde_con_una_cuerda_floja_avisa_cual():
 
 
 def test_un_acorde_mal_armado_avisa_las_cuerdas_graves_que_faltan():
-    pista = cargar("pistas/03_acordes_basicos.json")
+    pista = cargar("pistas/ejercicios/03_acordes_basicos.json")
     primero = pista.eventos[0]
     solo_agudas = list(primero.notas)[2:]
     s = sesion([pista], ventana_vista_s=3.0)
@@ -513,7 +513,7 @@ def test_un_acorde_mal_armado_avisa_las_cuerdas_graves_que_faltan():
 def test_un_rasgueo_sin_evento_cerca_no_revienta():
     """Antes el aviso de nota de mas leia la frecuencia, que en un rasgueo
     viene en None."""
-    pista = cargar("pistas/03_acordes_basicos.json")
+    pista = cargar("pistas/ejercicios/03_acordes_basicos.json")
     s = sesion([pista], ventana_vista_s=3.0)
     s.empezar(0.0)
     s.avanzar(3.0 + 1.0,

@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from audio.analizador import (RETARDO_ONSET_S, SALTO, SALTOS_ACORDE,
                               SALTOS_VIDA, SR)
 from audio.notas import cents_entre, midi_a_hz
-from nucleo.acordes import reconocer
+from nucleo.acordes import ACORDES_ABIERTOS, reconocer
 
 ACIERTO = "acierto"
 FALLO = "fallo"
@@ -59,6 +59,11 @@ TOLERANCIA_TEMPORAL_S = 0.12
 # las notas sueltas se perderian rasgueos bien tocados.
 TOLERANCIA_TEMPORAL_ACORDE_S = 0.25
 TOLERANCIA_CENTS = 35.0
+
+# Cuanto espera el modo espera a que suene un evento antes de darlo por
+# fallado y seguir. Sin limite, un acorde que el microfono no llega a
+# reconocer dejaria la pista detenida para siempre.
+ESPERA_S = 10.0
 
 # Peor caso de retraso entre el golpe y la emision del ataque. El ataque se
 # emite recien cuando la ventana armonica esta llena, porque hasta entonces no
@@ -171,6 +176,14 @@ class Evaluador:
         self.compensacion = compensacion or Compensacion()
 
         self._pendientes = list(range(len(pista.eventos)))
+        # Contra que acordes se compara lo que suena: los abiertos basicos y
+        # los de la pista, con la posicion de la pista si comparten nombre.
+        # Ver nucleo/acordes.py: comparar contra todos los conocidos rechaza
+        # acordes bien tocados.
+        self._acordes = dict(ACORDES_ABIERTOS)
+        self._acordes.update((evento.nombre, evento.notas)
+                             for evento in pista.eventos
+                             if evento.tipo == "acorde")
         self._aciertos = 0
         self._fallos = 0
         self._extras = 0
@@ -231,6 +244,10 @@ class Evaluador:
                         for midi in evento.midis]
         return min(desviaciones, key=abs)
 
+    def _juzgar_acorde(self, deteccion, evento):
+        return reconocer(deteccion.energias, evento.midis,
+                         nombre=evento.nombre, acordes=self._acordes)
+
     def _juzgar_nota(self, deteccion, evento):
         """(acepta, desviacion) para un evento de nota suelta."""
         desviacion = self._desviacion(deteccion, evento)
@@ -253,8 +270,7 @@ class Evaluador:
                 continue
 
             if evento.tipo == "acorde":
-                reconocimiento = reconocer(deteccion.energias, evento.midis,
-                                           nombre=evento.nombre)
+                reconocimiento = self._juzgar_acorde(deteccion, evento)
                 if reconocimiento.acertado:
                     # Los pendientes estan en orden temporal, asi que el
                     # primero que encaja es el mas antiguo.
@@ -278,10 +294,12 @@ class Evaluador:
                 cercano = (indice, desviacion)
         return self._extra(deteccion, cercano, acorde_fallado, sin_altura)
 
-    def _acertar(self, indice, deteccion, desviacion, reconocimiento=None):
+    def _acertar(self, indice, deteccion, desviacion, reconocimiento=None,
+                 error_s=None):
         self._pendientes.remove(indice)
         evento = self.pista.eventos[indice]
-        error_s = self._t(deteccion, evento) - evento.t
+        if error_s is None:
+            error_s = self._t(deteccion, evento) - evento.t
         self._aciertos += 1
         self._racha += 1
         self._racha_maxima = max(self._racha_maxima, self._racha)
@@ -346,11 +364,77 @@ class Evaluador:
             espera = self.retardo_motor_s + max(0.0, -self.compensacion.para(evento))
             if t_actual - espera <= evento.t + self.tolerancias.ventana(evento):
                 continue
-            self._pendientes.remove(indice)
-            self._fallos += 1
-            self._racha = 0
-            resultados.append(Resultado(tipo=FALLO, indice=indice))
+            resultados.append(self._fallar(indice))
         return resultados
+
+    def _fallar(self, indice):
+        self._pendientes.remove(indice)
+        self._fallos += 1
+        self._racha = 0
+        return Resultado(tipo=FALLO, indice=indice)
+
+
+class EvaluadorEspera(Evaluador):
+    """Modo espera: la pista se detiene en cada evento hasta que suene bien.
+
+    Sirve para aprender las posiciones y los cambios sin la presion del
+    ritmo. Por eso no se califica el tiempo: un acierto cuenta igual llegue
+    cuando llegue, y los promedios de tiempo quedan en cero.
+
+    El reloj lo lleva la sesion; este evaluador le dice donde frenar
+    (`t_detencion`) y ella le cuenta cuanto lleva esperando. Se juzga solo
+    el primer evento pendiente: lo que suene mientras se lo espera es un
+    intento, y si no es lo pedido cuenta como de mas, con su motivo, sin
+    resolver el evento. Antes de llegar, vale tocarlo dentro de la misma
+    ventana que en el modo ritmo.
+    """
+
+    def __init__(self, pista, tolerancias=None, espera_s=ESPERA_S):
+        super().__init__(pista, tolerancias=tolerancias)
+        self.espera_s = espera_s    # 0 o None: espera sin limite
+
+    @property
+    def t_detencion(self):
+        """Instante de pista donde el reloj se queda quieto, o None si no hay."""
+        if not self._pendientes:
+            return None
+        return self.pista.eventos[self._pendientes[0]].t
+
+    def avanzar(self, t_actual, detecciones=(), esperado_s=0.0):
+        """`esperado_s` es cuanto lleva la pista detenida en el evento actual."""
+        resultados = [self._intento(deteccion, t_actual)
+                      for deteccion in sorted(detecciones, key=lambda d: d.t)]
+        if (self._pendientes and self.espera_s
+                and t_actual >= self.t_detencion
+                and esperado_s >= self.espera_s):
+            resultados.append(self._fallar(self._pendientes[0]))
+        return tuple(resultados)
+
+    def _intento(self, deteccion, t_actual):
+        if not self._pendientes:
+            return self._extra(deteccion)
+        indice = self._pendientes[0]
+        evento = self.pista.eventos[indice]
+        # Mientras se espera no se mira el timestamp: con la pista detenida,
+        # cualquier cosa que llegue se toco esperando este evento.
+        esperando = t_actual >= evento.t
+        if (not esperando and abs(deteccion.t - evento.t)
+                > self.tolerancias.ventana(evento)):
+            return self._extra(deteccion)
+
+        if evento.tipo == "acorde":
+            reconocimiento = self._juzgar_acorde(deteccion, evento)
+            if reconocimiento.acertado:
+                return self._acertar(indice, deteccion, 0.0, reconocimiento,
+                                     error_s=0.0)
+            return self._extra(deteccion, acorde_fallado=(indice,
+                                                          reconocimiento))
+        acepta, desviacion = self._juzgar_nota(deteccion, evento)
+        if desviacion is None:
+            return self._extra(deteccion, sin_altura=indice)
+        if acepta:
+            return self._acertar(indice, deteccion, desviacion, error_s=0.0)
+        return self._extra(deteccion, cercano=(indice, desviacion))
 
 
 def _promedio(valores):

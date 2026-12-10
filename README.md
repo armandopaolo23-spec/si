@@ -11,6 +11,11 @@ Estado: **fases 1 a 5 terminadas y la 6A** (generador procedural de
 escalas y progresiones). Queda la 6B, generar pistas con un modelo de IA,
 que necesita sumar una dependencia y una API key.
 
+En curso: pistas escritas por compases (`FORMATO.md`, `pista.py`,
+`canciones.json`). La entrega 1 ya juega el ejercicio Em-Am-B7 acorde por
+acorde, en un modo que espera a que suene bien; el rasgueo (entrega 2) y la
+pantalla de calibracion con ajustes (entrega 3) vienen despues.
+
 ## Instalacion
 
 Ubuntu 23.04 y posteriores no dejan instalar con pip en el Python del
@@ -101,8 +106,8 @@ Que conviene probar a mano:
 ## Como verificar la fase 2
 
 ```bash
-python3 mostrar_pista.py pistas/01_cuerdas_al_aire.json
-python3 mostrar_pista.py pistas/*.json        # revisar las tres
+python3 mostrar_pista.py pistas/ejercicios/01_cuerdas_al_aire.json
+python3 mostrar_pista.py pistas/ejercicios/*.json   # revisar todas
 ```
 
 Imprime la linea de tiempo de la pista: instante, pulso, duracion, notas y
@@ -121,9 +126,9 @@ funcionando, `--simular` toca una pista con detecciones inventadas y muestra
 como la calificaria, sin microfono:
 
 ```bash
-python3 mostrar_pista.py pistas/02_escala_do_mayor.json --simular todos
-python3 mostrar_pista.py pistas/01_cuerdas_al_aire.json --simular tarde
-python3 mostrar_pista.py pistas/02_escala_do_mayor.json --simular tarde \
+python3 mostrar_pista.py pistas/ejercicios/02_escala_do_mayor.json --simular todos
+python3 mostrar_pista.py pistas/ejercicios/01_cuerdas_al_aire.json --simular tarde
+python3 mostrar_pista.py pistas/ejercicios/02_escala_do_mayor.json --simular tarde \
     --tolerancia-ms 50          # apretar la ventana y ver que ya no pasa
 ```
 
@@ -161,7 +166,7 @@ que el juego esta roto.
 ## Como verificar la fase 4
 
 ```bash
-python3 tocar.py                    # todas las pistas de pistas/
+python3 tocar.py                    # todas las pistas
 python3 tocar.py --umbral 0.004     # el valor que sugiera --calibrar
 python3 tocar.py --vista 2.0        # menos segundos en pantalla
 python3 tocar.py --desfase-acorde-ms 109   # compensar el barrido del rasgueo
@@ -190,8 +195,9 @@ Las notas de mas se desglosan por motivo: no sonaron claras (cuerda mal
 pisada, traste que zumba), desafinadas, acordes incompletos o fuera de lugar.
 Sin el desglose el numero no dice que corregir.
 
-Controles: en el menu, flechas para elegir y Enter para tocar; jugando, Esc
-vuelve al menu; en resultados, Enter va al menu y R repite.
+Controles: en el menu, flechas para elegir, Enter para tocar y M para
+cambiar de modo; jugando, Esc vuelve al menu; en resultados, Enter va al
+menu y R repite.
 
 La nota hay que tocarla cuando **llena la caja** de la linea de golpe. La caja
 mide lo mismo que una nota a proposito: con solo una linea no se sabia si el
@@ -260,6 +266,52 @@ El render se prueba sin pantalla con el driver dummy de SDL, asi que
 - Rango valido de notas: D2 (MIDI 38) a D6 (MIDI 86), derivado de los limites
   del detector. Una nota fuera de ahi seria imposible de acertar.
 
+## Como verificar la entrega 1 de las pistas por compases
+
+```bash
+python3 pista.py --revisar pistas/          # valida con la libreria tal cual
+python3 mostrar_pista.py pistas/ejercicio-em-am-b7.json
+python3 tocar.py --umbral 0.004             # arranca en modo espera
+python3 tocar.py --espera-ms 5000           # cuanto espera cada acorde
+python3 tocar.py --espera-ms 0              # espera sin limite
+python3 tocar.py --modo ritmo               # la pista no se detiene
+```
+
+Las pistas nuevas se escriben por compases (`FORMATO.md`) y las carga
+`pista.py`, que se usa como libreria sin modificarla. `nucleo/compases.py`
+las traduce al mismo modelo de pista que ya usaban el evaluador y el render:
+cada acorde pasa a ser un evento con su instante en segundos, sus notas y la
+**forma** que trae `canciones.json` (trastes, dedos y cejilla). Las pistas
+viejas, por eventos, se movieron a `pistas/ejercicios/` y siguen andando; el
+juego distingue el formato por la clave `secciones`.
+
+**Modo espera** (el de defecto): cuando un acorde llega a la linea, la pista
+se detiene y no sigue hasta que suena bien. Arriba aparece "Toca Em" y,
+si hay limite, cuantos segundos faltan para saltarlo; al vencer cuenta como
+fallo. Tocar un poco antes de que llegue vale con la ventana de siempre. En
+este modo no se califica el tiempo, asi que los resultados no muestran
+desfases ni sugieren `--desfase-ms`. **Modo ritmo**: el comportamiento de la
+fase 4. Se cambia con M en el menu o con `--modo`.
+
+El diagrama de la derecha sale de los datos y no de la digitacion calculada:
+dedos numerados, cejilla como barra, "capo en el N" si la pista lo tiene, y
+abajo el acorde que sigue.
+
+Contra que acordes se compara lo que suena: los acordes abiertos de siempre
+mas los de la pista. Uno de esos gana al esperado solo si se parece mas por
+croma **y** tiene al menos la misma fraccion de notas presentes. Con
+rasgueos sinteticos de los 61 temas de `canciones.json`, cada uno contra los
+acordes de su tema, eso acepta el 99.5 % de los acordes bien tocados y
+rechaza el 98.3 % de los equivocados; lo que se escapa son casi siempre
+pares donde uno contiene al otro (A contra A7 o Amaj7). Comparar contra los
+156 acordes de la base a la vez solo aceptaba el 36 % de los correctos.
+
+Limitacion conocida: en modo ritmo, con audio simulado, el ejercicio da 21
+de 23. Los dos que se pierden son cambios rapidos con el acorde anterior aun
+sonando, y el detector de ataques no ve el golpe nuevo. Es el mismo problema
+que los rasgueos repetidos, y se arregla en la entrega 2 con la medicion de
+la guitarra real. En modo espera da 23 de 23.
+
 ## Estructura
 
 ```
@@ -275,6 +327,7 @@ nucleo/
   acordes.py     reconocimiento de acordes: presencia por nota y croma
   generador.py   escalas y progresiones generadas
   pista.py       modelo de pista: carga, validacion y ritmo
+  compases.py    carga de las pistas por compases al modelo de pista
   evaluador.py   decide acierto, fallo o nota de mas
   puntaje.py     puntos de un acierto segun la racha
   simulacion.py  toca una pista con detecciones inventadas, para probar
@@ -284,10 +337,12 @@ juego/
   render.py      dibujo con pygame
   aplicacion.py  bucle principal: audio, sesion y render
 pistas/
-  01_cuerdas_al_aire.json      seis cuerdas al aire, una cada 2.5 s
-  02_escala_do_mayor.json      escala de Do mayor, una nota por segundo
-  03_acordes_basicos.json      solo acordes, 7 s entre cambio y cambio
-  04_acordes_y_melodia.json    Em Am C G con melodia entre medio
+  ejercicio-em-am-b7.json      por compases (FORMATO.md)
+  ejercicios/
+    01_cuerdas_al_aire.json    seis cuerdas al aire, una cada 2.5 s
+    02_escala_do_mayor.json    escala de Do mayor, una nota por segundo
+    03_acordes_basicos.json    solo acordes, 7 s entre cambio y cambio
+    04_acordes_y_melodia.json  Em Am C G con melodia entre medio
   generadas/                   las que escribe generar_pista.py
 tests/
   sintesis.py    generador de pulsaciones de guitarra para las pruebas
@@ -295,6 +350,9 @@ detector_notas.py  CLI de diagnostico (ataques, afinador, calibrar)
 mostrar_pista.py   CLI que imprime la linea de tiempo de una pista
 tocar.py           el juego
 generar_pista.py   CLI que genera escalas y progresiones
+pista.py           libreria del formato por compases (no se modifica)
+canciones.json     base de acordes con su forma (no se modifica)
+FORMATO.md         como se escribe una pista por compases
 ```
 
 `sounddevice` se importa solo en `audio/captura.py` y `pygame` solo en
