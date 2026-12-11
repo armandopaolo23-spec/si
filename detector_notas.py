@@ -15,10 +15,11 @@ Cuatro modos:
                          sugiere los umbrales para *tu* microfono. Conviene
                          correrlo antes que nada.
 
-  acordes                Para cada rasgueo, que dice el reconocedor de cada
-                         acorde indicado y por que. Guarda las energias
-                         medidas (no el audio) para revisar el reconocedor
-                         con lo que capta el microfono real.
+  acordes                Una etapa guiada por acorde: para cada rasgueo,
+                         que diria el reconocedor de cada acorde indicado y
+                         por que, y al final una tabla de lo que aceptaria
+                         el juego. Guarda las energias medidas (no el audio)
+                         para revisar el reconocedor con el microfono real.
 
 Instalacion (Ubuntu):
     sudo apt install libportaudio2
@@ -137,31 +138,70 @@ def informe_acorde(energias, nombre, acordes):
     return f"{nombre} {veredicto} {r.fraccion:.2f} {parecido:.2f} falta {faltan}"
 
 
-def modo_acordes(captura, analizador, nombres, ruta=ARCHIVO_ACORDES):
+def modo_acordes(captura, analizador, nombres, segundos,
+                 ruta=ARCHIVO_ACORDES):
+    """Una etapa por acorde: cada golpe queda anotado con lo que se toco.
+
+    Sin saber que acorde sono no se puede decir si el reconocedor acerto, y
+    eso es lo que hace falta para corregirlo.
+    """
     acordes = acordes_a_comparar(nombres, cargar_canciones())
-    print("Modo acordes. Rasguea cada acorde varias veces, con una pausa")
-    print("entre golpe y golpe. Ctrl+C para salir.")
-    print("Por acorde: si lo aceptaria, fraccion de notas que suenan,")
-    print("parecido de croma (0 a 1) y notas que no se oyeron.")
-    print()
+    print(f"Diagnostico de acordes. Una etapa de {segundos:g} s por acorde.")
+    print("En cada etapa rasguea SOLO el acorde que se pide: un golpe hacia")
+    print("abajo, dejarlo sonar, y otro a los 2 segundos mas o menos.")
+    print("No uses el teclado durante la medicion.")
+
     medidos = []
-    for bloque in captura.bloques():
-        for ataque in analizador.procesar(bloque):
+    for tocado in nombres:
+        print()
+        print(f"Ahora {tocado}: pon la mano.")
+        recorrer(captura, analizador, ESPERA_S, "     empieza en",
+                 lambda _: None)
+        captura.vaciar()
+        golpes = []
+        recorrer(captura, analizador, segundos, f"     rasguea {tocado}, faltan",
+                 lambda _: None, golpes.append)
+        for ataque in golpes:
             if ataque.energias is None:
                 continue
             oido, _ = nombrar(ataque.energias, acordes)
             columnas = " | ".join(informe_acorde(ataque.energias, nombre,
                                                  acordes)
                                   for nombre in nombres)
-            print(f"{ataque.t:8.3f}  ~{oido or '?':<5} {columnas}")
-            medidos.append({"t": round(ataque.t, 3),
-                            "nivel": round(ataque.nivel, 5),
+            print(f"  ~{oido or '?':<5} {columnas}")
+            medidos.append({"tocado": tocado, "nivel": round(ataque.nivel, 5),
                             "energias": [float(e) for e in ataque.energias]})
-            # Se reescribe en cada golpe para que Ctrl+C no pierda nada.
-            with open(ruta, "w", encoding="utf-8") as archivo:
-                json.dump({"acordes": {n: list(acordes[n]) for n in nombres},
-                           "golpes": medidos}, archivo)
+        # Se guarda en cada etapa para que Ctrl+C no pierda lo medido.
+        with open(ruta, "w", encoding="utf-8") as archivo:
+            json.dump({"acordes": {n: list(acordes[n]) for n in nombres},
+                       "golpes": medidos}, archivo)
+
+    print()
+    print(tabla_de_aceptados(medidos, nombres, acordes))
+    print(f"Energias guardadas en {ruta}")
     return len(medidos)
+
+
+def tabla_de_aceptados(medidos, nombres, acordes):
+    """Cuantas veces aceptaria el juego cada acorde pedido, segun lo tocado.
+
+    Lo correcto es la diagonal llena y el resto en cero: tocando Em, solo
+    tiene que pasar cuando se pide Em.
+    """
+    lineas = ["Lo que aceptaria el juego:",
+              f"{'tocado':<8} {'golpes':>6}  "
+              + "  ".join(f"{'pide ' + n:>8}" for n in nombres)]
+    for tocado in nombres:
+        propios = [m for m in medidos if m["tocado"] == tocado]
+        celdas = []
+        for pedido in nombres:
+            aceptados = sum(
+                reconocer(m["energias"], acordes[pedido], nombre=pedido,
+                          acordes=acordes).acertado
+                for m in propios)
+            celdas.append(f"{aceptados:>8}")
+        lineas.append(f"{tocado:<8} {len(propios):>6}  " + "  ".join(celdas))
+    return "\n".join(lineas)
 
 
 # Segundos que se tiran al empezar cada etapa: cubren el movimiento de la
@@ -169,8 +209,12 @@ def modo_acordes(captura, analizador, nombres, ruta=ARCHIVO_ACORDES):
 CALENTAMIENTO_S = 0.5
 
 
-def recorrer(captura, analizador, segundos, etiqueta, recolectar):
+def recorrer(captura, analizador, segundos, etiqueta, recolectar,
+             al_atacar=None):
     """Consume unos segundos de audio llamando a recolectar(marco).
+
+    Con al_atacar, tambien le pasa cada ataque detectado pasado el
+    calentamiento.
 
     El reloj es el audio consumido, no el reloj de pared, asi que la cuenta
     regresiva no se desincroniza si el sistema se traba un instante.
@@ -178,7 +222,7 @@ def recorrer(captura, analizador, segundos, etiqueta, recolectar):
     t_inicio = None
     ultimo_aviso = None
     for bloque in captura.bloques():
-        analizador.procesar(bloque)
+        ataques = analizador.procesar(bloque)
         marco = analizador.ultimo_marco
         if marco is None:
             continue
@@ -193,6 +237,9 @@ def recorrer(captura, analizador, segundos, etiqueta, recolectar):
             print(f"\r  {etiqueta} {ultimo_aviso:2d}    ", end="", flush=True)
         if transcurrido >= CALENTAMIENTO_S:
             recolectar(marco)
+            if al_atacar is not None:
+                for ataque in ataques:
+                    al_atacar(ataque)
     print(f"\r  {etiqueta} listo      ")
 
 
@@ -323,8 +370,8 @@ def main():
                     total = modo_afinador(captura, analizador)
                 elif args.acordes:
                     total = modo_acordes(captura, analizador,
-                                         args.acordes.split(","))
-                    print(f"\nEnergias guardadas en {ARCHIVO_ACORDES}")
+                                         args.acordes.split(","),
+                                         args.segundos)
                 else:
                     total = modo_ataques(captura, analizador, args.detalle)
             except KeyboardInterrupt:

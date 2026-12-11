@@ -12,20 +12,27 @@ from test_acordes import SR, rasgueada
 
 
 class CapturaFalsa:
-    """Entrega un audio ya armado en bloques, como lo haria el microfono."""
+    """Entrega un audio ya armado en bloques, como lo haria el microfono.
+
+    Cada etapa vuelve a pedir bloques y tiene que seguir donde quedo la
+    anterior, igual que el microfono no vuelve al principio.
+    """
 
     def __init__(self, x):
-        self.x = x
+        self._bloques = (x[inicio:inicio + SALTO]
+                         for inicio in range(0, len(x), SALTO))
 
     def bloques(self):
-        for inicio in range(0, len(self.x), SALTO):
-            yield self.x[inicio:inicio + SALTO]
+        return self._bloques
+
+    def vaciar(self):
+        return 0
 
 
-def rasgueos(notas, instantes, segundos):
+def rasgueos_en(acordes_por_instante, segundos):
     muestras = int(segundos * SR)
     x = np.zeros(muestras)
-    for indice, t in enumerate(instantes):
+    for indice, (t, notas) in enumerate(acordes_por_instante):
         x += rasgueada(notas, t, muestras, semilla=indice + 1)
     ruido = np.random.default_rng(0).normal(0, 0.0015, muestras)
     return (x + ruido).astype(np.float32)
@@ -37,22 +44,24 @@ def test_compara_contra_las_notas_de_canciones_json():
     assert "C" in acordes                           # y los abiertos
 
 
-def test_cada_golpe_dice_que_acepta_y_guarda_las_energias(tmp_path, capsys):
-    acordes = acordes_a_comparar(["Em", "Am", "B7"], cargar_canciones())
+def test_cada_etapa_anota_lo_tocado_y_resume_lo_aceptado(tmp_path, capsys):
+    """Dos etapas (Em y Am) con su cuenta regresiva de 4 s cada una."""
+    acordes = acordes_a_comparar(["Em", "Am"], cargar_canciones())
     ruta = tmp_path / "medicion.json"
-    x = rasgueos(acordes["Em"], [0.3, 1.6], 3.0)
+    x = rasgueos_en([(5.0, acordes["Em"]), (6.5, acordes["Em"]),
+                     (12.5, acordes["Am"]), (14.0, acordes["Am"])], 16.0)
 
-    total = modo_acordes(CapturaFalsa(x), Analizador(), ["Em", "Am", "B7"],
+    total = modo_acordes(CapturaFalsa(x), Analizador(), ["Em", "Am"], 4.0,
                          ruta)
 
-    assert total == 2
-    lineas = [l for l in capsys.readouterr().out.splitlines() if "| Am" in l]
-    assert len(lineas) == 2
-    for linea in lineas:
-        assert "Em SI" in linea and "Am no" in linea and "B7 no" in linea
+    assert total == 4
+    salida = capsys.readouterr().out
+    tabla = salida[salida.index("Lo que aceptaria el juego"):].splitlines()
+    assert tabla[2].split() == ["Em", "2", "2", "0"]
+    assert tabla[3].split() == ["Am", "2", "0", "2"]
     guardado = json.loads(ruta.read_text(encoding="utf-8"))
-    assert guardado["acordes"]["B7"] == [47, 51, 57, 59, 66]
-    assert len(guardado["golpes"]) == 2
+    assert [g["tocado"] for g in guardado["golpes"]] == ["Em", "Em",
+                                                         "Am", "Am"]
     assert len(guardado["golpes"][0]["energias"]) == NOTAS
 
 
