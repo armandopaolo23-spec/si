@@ -52,7 +52,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 516 pruebas, ~12 s
+python3 -m pytest tests/ -q          # 583 pruebas, ~15 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -83,10 +83,36 @@ python3 detector_notas.py --detalle
 ```
 
 Agrega tres columnas: `dt` (hueco desde el ataque anterior), `flujo` y
-`umbral`, y el `margen` entre los dos. Un ataque real de guitarra dispara con
-margen de 6x a 30x; un margen cerca de 1x es un falso positivo al filo del
-umbral. Es la unica forma de distinguir "el detector dispara de mas" de
-"se toco de mas".
+`umbral`, y el `margen` entre los dos. Una nota que arranca desde el silencio
+dispara con margen de 6x a 30x; con una nota sola, un margen cerca de 1x es
+un falso positivo al filo del umbral. Es la unica forma de distinguir "el
+detector dispara de mas" de "se toco de mas".
+
+Con rasgueos no vale esa regla: un golpe sobre un acorde que todavia suena
+llega apenas a 1x-2x, y muchos ni llegan. El acorde que sigue sonando mueve
+el flujo todo el tiempo (sus armonicos baten entre si) y el umbral sube con
+el; el golpe nuevo, ademas, reparte su energia en los ~90 ms que tarda la
+mano en cruzar las cuerdas. Con rasgueos sintetizados a 60 pulsos por
+minuto el detector de hoy ve 3 de 16 golpes hacia abajo. Para medirlo con
+la guitarra real, golpe a golpe:
+
+```bash
+python3 detector_notas.py --umbral 0.004 --rasgueo
+```
+
+La terminal marca el pulso: primero 8 golpes hacia abajo, despues 8 de
+abajo-arriba. Al final dice cuantos de cada tipo vio el detector con varios
+factores de umbral a la vez, sobre el mismo audio:
+
+```
+ factor    abajo   arriba  de mas sin medir
+    6.0     3/16      0/8       0         0   <- el de hoy
+    2.0    16/16      8/8       0         0
+```
+
+`de mas` son ataques donde no se pidio golpe (dobles disparos); `sin medir`,
+ataques que el detector vio pero que se cortaron antes de poder medir nota o
+acorde.
 
 Para comprobar que el microfono capta bien cada cuerda y para afinar:
 
@@ -345,7 +371,7 @@ audio/
   calibracion.py medida de umbrales contra el microfono real
   croma.py       energia por semitono, la entrada del detector de acordes
 nucleo/
-  acordes.py     reconocimiento de acordes: presencia por nota y croma
+  acordes.py     reconocimiento de acordes: presencia y notas que lo distinguen
   generador.py   escalas y progresiones generadas
   pista.py       modelo de pista: carga, validacion y ritmo
   compases.py    carga de las pistas por compases al modelo de pista
@@ -367,7 +393,8 @@ pistas/
   generadas/                   las que escribe generar_pista.py
 tests/
   sintesis.py    generador de pulsaciones de guitarra para las pruebas
-detector_notas.py  CLI de diagnostico (ataques, afinador, calibrar)
+detector_notas.py  CLI de diagnostico (ataques, afinador, calibrar,
+                   acordes, rasgueo)
 mostrar_pista.py   CLI que imprime la linea de tiempo de una pista
 tocar.py           el juego
 generar_pista.py   CLI que genera escalas y progresiones

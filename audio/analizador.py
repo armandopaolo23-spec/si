@@ -28,7 +28,7 @@ import numpy as np
 
 from audio.croma import MARCO_ACORDE, MedidorArmonico
 from audio.notas import Nota, hz_a_nota
-from audio.onset import DetectorOnset
+from audio.onset import FACTOR, DetectorOnset
 from audio.yin import FMAX, FMIN, yin
 
 SR = 44100
@@ -114,7 +114,7 @@ class Analizador:
                  umbral_ruido=UMBRAL_RUIDO, conf_minima=CONF_MINIMA,
                  saltos_espera=SALTOS_ESPERA, saltos_pitch=SALTOS_PITCH,
                  saltos_vida=SALTOS_VIDA, saltos_acorde=SALTOS_ACORDE,
-                 refractario_s=REFRACTARIO_S,
+                 refractario_s=REFRACTARIO_S, factor_onset=FACTOR,
                  retardo_onset_s=RETARDO_ONSET_S, fmin=FMIN, fmax=FMAX):
         self.sr = sr
         self.marco = marco
@@ -130,7 +130,7 @@ class Analizador:
         self.fmin = fmin
         self.fmax = fmax
 
-        self._onset = DetectorOnset(sr)
+        self._onset = DetectorOnset(sr, factor=factor_onset)
         self._medidor = MedidorArmonico(sr)
         self._buffer = np.zeros(marco, dtype=np.float64)
         # Buffer aparte y mas largo para el analisis armonico del acorde.

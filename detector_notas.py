@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Diagnostico del motor de audio en vivo, antes de montar el juego encima.
 
-Cuatro modos:
+Cinco modos:
 
   ataques (por defecto)  Una linea por cada pulsacion detectada, con nota,
                          desviacion en cents, confianza y timestamp. Es el
@@ -21,6 +21,11 @@ Cuatro modos:
                          el juego. Guarda las energias medidas (no el audio)
                          para revisar el reconocedor con el microfono real.
 
+  rasgueo                Golpes guiados por un pulso en pantalla: primero
+                         solo hacia abajo, despues abajo y arriba. Cuenta
+                         cuantos detecta el juego de cada tipo, con varios
+                         ajustes del detector a la vez sobre el mismo audio.
+
 Instalacion (Ubuntu):
     sudo apt install libportaudio2
     pip install numpy sounddevice
@@ -31,6 +36,7 @@ Uso:
     python3 detector_notas.py --calibrar        # medir umbrales de tu micro
     python3 detector_notas.py --afinador        # modo afinador
     python3 detector_notas.py --acordes Em,Am,B7   # diagnostico de acordes
+    python3 detector_notas.py --rasgueo         # golpes abajo y arriba
     python3 detector_notas.py --dispositivo 3   # forzar un dispositivo
     python3 detector_notas.py --umbral 0.006    # subir la puerta de ruido
     python3 detector_notas.py --sr 48000        # si el micro no acepta 44100
@@ -40,7 +46,10 @@ import argparse
 import json
 import sys
 
+import numpy as np
+
 from audio.analizador import Analizador
+from audio.onset import FACTOR
 from audio.calibracion import estadisticas, recomendar
 from audio.captura import BLOQUE, SR, Captura, dispositivos
 from audio.notas import CUERDAS_ESTANDAR, hz_a_nota, midi_a_hz, nombre_midi
@@ -314,6 +323,165 @@ def modo_calibrar(captura, analizador, segundos):
     return None
 
 
+BPM_RASGUEO = 60
+PULSOS_CUENTA = 4      # cuenta regresiva antes de cada etapa
+PULSOS_ETAPA = 8
+# El primero es el que usa el juego hoy; los demas, candidatos a probar.
+FACTORES_A_PROBAR = (FACTOR, 4.0, 3.0, 2.5, 2.0, 1.5)
+TOLERANCIA_GOLPE_S = 0.2   # menos que medio golpe de los de abajo-arriba
+
+
+def programa_rasgueo(bpm=BPM_RASGUEO):
+    """Que se muestra y que golpe se pide, en segundos desde que empieza.
+
+    Dos etapas, cada una con su cuenta regresiva: un golpe abajo por pulso,
+    y despues abajo en el pulso y arriba a mitad de pulso.
+
+    Devuelve (avisos, esperados, fin). avisos es [(t, texto, linea_nueva)];
+    esperados es [(t, direccion, etapa)], con direccion "abajo" o "arriba".
+    """
+    pulso = 60.0 / bpm
+    etapas = (("1) Solo hacia ABAJO, un golpe por pulso.", ("ABAJO",)),
+              ("2) ABAJO en el pulso y arriba a mitad de pulso.",
+               ("ABAJO", "arriba")))
+    avisos, esperados = [], []
+    t = 0.0
+    for numero, (titulo, golpes) in enumerate(etapas, start=1):
+        avisos.append((t, titulo, True))
+        for falta in range(PULSOS_CUENTA, 0, -1):
+            avisos.append((t, f"     empieza en {falta}", False))
+            t += pulso
+        for golpe_numero in range(1, PULSOS_ETAPA + 1):
+            for orden, golpe in enumerate(golpes):
+                t_golpe = t + orden * pulso / len(golpes)
+                avisos.append((t_golpe, f"     {golpe_numero} de {PULSOS_ETAPA}"
+                               f"   {golpe}", False))
+                esperados.append((t_golpe, golpe.lower(), numero))
+            t += pulso
+        avisos.append((t, "     listo", False))
+    return avisos, esperados, t
+
+
+def contar_golpes(tiempos, esperados, tolerancia=TOLERANCIA_GOLPE_S):
+    """Empareja los ataques detectados con los golpes pedidos.
+
+    Quien toca va un poco atrasado respecto del aviso, y parejo. Ese retraso
+    se estima en la primera etapa, donde los golpes estan a un pulso entero
+    y no hay con que confundirlos; despues cada golpe pedido se queda con el
+    ataque libre mas cercano dentro de la tolerancia.
+
+    Devuelve ({direccion: (detectados, pedidos)}, de_mas, retraso, pares),
+    con pares la lista de (direccion, t del ataque) emparejados.
+    """
+    tiempos = sorted(tiempos)
+    primera = [t for t, _, etapa in esperados if etapa == 1]
+    medio_pulso = ((primera[1] - primera[0]) / 2 if len(primera) > 1
+                   else tolerancia)
+    distancias = []
+    for t in tiempos:
+        cercano = min(primera, key=lambda e: abs(t - e), default=None)
+        if cercano is not None and abs(t - cercano) < medio_pulso:
+            distancias.append(t - cercano)
+    retraso = float(np.median(distancias)) if distancias else 0.0
+
+    libres = list(tiempos)
+    conteo, pares = {}, []
+    for t_pedido, direccion, _ in esperados:
+        detectados, pedidos = conteo.get(direccion, (0, 0))
+        objetivo = t_pedido + retraso
+        candidatos = [t for t in libres if abs(t - objetivo) <= tolerancia]
+        if candidatos:
+            elegido = min(candidatos, key=lambda t: abs(t - objetivo))
+            libres.remove(elegido)
+            pares.append((direccion, elegido))
+            detectados += 1
+        conteo[direccion] = (detectados, pedidos + 1)
+
+    inicio = esperados[0][0] - medio_pulso
+    fin = esperados[-1][0] + 2 * medio_pulso
+    de_mas = sum(1 for t in libres if inicio <= t - retraso <= fin)
+    return conteo, de_mas, retraso, pares
+
+
+def modo_rasgueo(captura, analizador, bpm=BPM_RASGUEO,
+                 factores=FACTORES_A_PROBAR):
+    """Golpes guiados, juzgados con varios ajustes del detector a la vez.
+
+    Cada ajuste tiene su propio analizador y todos reciben el mismo audio,
+    asi la comparacion no depende de haber tocado igual dos veces. El
+    analizador recibido es el del primer factor; los demas copian su puerta
+    de ruido.
+    """
+    analizadores = [analizador] + [
+        Analizador(sr=analizador.sr, umbral_ruido=analizador.umbral_ruido,
+                   factor_onset=factor)
+        for factor in factores[1:]]
+    ataques = [[] for _ in factores]
+    avisos, esperados, fin = programa_rasgueo(bpm)
+
+    print(f"Diagnostico de rasgueo, a {bpm:g} pulsos por minuto.")
+    print("Pon la mano en G y sigue los avisos: toca cuando cambia el numero.")
+    print("No uses el teclado durante la medicion.")
+    captura.vaciar()
+    siguiente = 0
+    for bloque in captura.bloques():
+        for analizador, propios in zip(analizadores, ataques):
+            propios.extend(analizador.procesar(bloque))
+        t = analizadores[0].t_actual
+        while siguiente < len(avisos) and avisos[siguiente][0] <= t:
+            _, texto, linea_nueva = avisos[siguiente]
+            if linea_nueva:
+                print("\n" + texto)
+            else:
+                print(f"\r{texto:<40}", end="", flush=True)
+            siguiente += 1
+        # Un segundo de margen: el ultimo ataque se emite con retraso.
+        if t >= fin + 1.0:
+            break
+    print()
+    print()
+    descartados = [a.descartados for a in analizadores]
+    print(tabla_rasgueo(factores, ataques, descartados, esperados,
+                        analizador.umbral_ruido))
+    return len(ataques[0])
+
+
+def tabla_rasgueo(factores, ataques, descartados, esperados, puerta):
+    """Una fila por factor, y el nivel de cada tipo de golpe.
+
+    descartados: por factor, ataques que el detector vio pero que no
+    alcanzaron a medirse (ni nota ni acorde). Esos no los arregla un
+    detector mas sensible. puerta: el umbral de ruido del analizador.
+    """
+    lineas = ["Golpes detectados con cada ajuste del detector:",
+              f"{'factor':>7} {'abajo':>8} {'arriba':>8} {'de mas':>7}"
+              f" {'sin medir':>9}"]
+    cuentas = [contar_golpes([a.t for a in propios], esperados)
+               for propios in ataques]
+    for factor, (conteo, de_mas, _, _), perdidos in zip(factores, cuentas,
+                                                        descartados):
+        celdas = [f"{conteo[d][0]}/{conteo[d][1]}" for d in ("abajo",
+                                                             "arriba")]
+        actual = "   <- el de hoy" if factor == factores[0] else ""
+        lineas.append(f"{factor:7.1f} {celdas[0]:>8} {celdas[1]:>8} "
+                      f"{de_mas:>7} {perdidos:>9}{actual}")
+
+    # El retraso y los niveles salen del ajuste que mas golpes emparejo:
+    # con el de hoy puede haber tan pocos que no dicen nada.
+    mejor = max(range(len(factores)), key=lambda i: len(cuentas[i][3]))
+    _, _, retraso, pares = cuentas[mejor]
+    por_t = {a.t: a for a in ataques[mejor]}
+    lineas.append("")
+    lineas.append(f"Retraso tuyo respecto del aviso: {retraso:+.2f} s")
+    for direccion in ("abajo", "arriba"):
+        niveles = [por_t[t].nivel for d, t in pares if d == direccion]
+        if niveles:
+            lineas.append(f"Nivel de los golpes {direccion:<6}: "
+                          f"{np.median(niveles):.4f} (mediana)")
+    lineas.append(f"Puerta de ruido: {puerta:.4f}")
+    return "\n".join(lineas)
+
+
 def modo_afinador(captura, analizador):
     print("Modo afinador. Toca una cuerda y sostenla. Ctrl+C para salir.")
     print("Referencia:", referencia_cuerdas())
@@ -348,6 +516,8 @@ def main():
                     help="modo afinador en vez de modo ataques")
     ap.add_argument("--calibrar", action="store_true",
                     help="medir el ruido de sala y sugerir umbrales")
+    ap.add_argument("--rasgueo", action="store_true",
+                    help="golpes guiados abajo y arriba, con varios ajustes")
     ap.add_argument("--acordes", default=None,
                     help="diagnostico de acordes, por ejemplo Em,Am,B7")
     ap.add_argument("--detalle", action="store_true",
@@ -375,6 +545,8 @@ def main():
                     total = modo_calibrar(captura, analizador, args.segundos)
                 elif args.afinador:
                     total = modo_afinador(captura, analizador)
+                elif args.rasgueo:
+                    total = modo_rasgueo(captura, analizador)
                 elif args.acordes:
                     total = modo_acordes(captura, analizador,
                                          args.acordes.split(","),
