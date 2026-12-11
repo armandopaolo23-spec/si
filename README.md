@@ -52,7 +52,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 585 pruebas, ~15 s
+python3 -m pytest tests/ -q          # 586 pruebas, ~15 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -84,17 +84,29 @@ python3 detector_notas.py --detalle
 
 Agrega tres columnas: `dt` (hueco desde el ataque anterior), `flujo` y
 `umbral`, y el `margen` entre los dos. Una nota que arranca desde el silencio
-dispara con margen de 6x a 30x; con una nota sola, un margen cerca de 1x es
-un falso positivo al filo del umbral. Es la unica forma de distinguir "el
+dispara con varias veces el umbral; con una nota sola, un margen cerca de 1x
+es un falso positivo al filo del umbral. Es la unica forma de distinguir "el
 detector dispara de mas" de "se toco de mas".
 
 Con rasgueos no vale esa regla: un golpe sobre un acorde que todavia suena
-llega apenas a 1x-2x, y muchos ni llegan. El acorde que sigue sonando mueve
-el flujo todo el tiempo (sus armonicos baten entre si) y el umbral sube con
-el; el golpe nuevo, ademas, reparte su energia en los ~90 ms que tarda la
-mano en cruzar las cuerdas. Con la guitarra real a 60 pulsos por minuto el
-detector de hoy vio 4 de 16 golpes hacia abajo y 1 de 8 hacia arriba. Para
-medirlo golpe a golpe:
+queda cerca del umbral. El acorde que sigue sonando mueve el flujo todo el
+tiempo (sus armonicos baten entre si) y el umbral sube con el; el golpe
+nuevo, ademas, reparte su energia en los ~90 ms que tarda la mano en cruzar
+las cuerdas. Por eso el factor del umbral (`FACTOR` en `audio/onset.py`)
+bajo de 6.0 a 3.0. Medido con la guitarra real, 16 golpes abajo y 8 arriba
+en G a 60 pulsos por minuto:
+
+| factor | abajo | arriba | ataques de mas |
+|---|---|---|---|
+| 6.0 (antes) | 7/16 | 0/8 | 1 |
+| 3.0 (ahora) | 13/16 | 4/8 | 2 |
+| 2.5 | 13/16 | 4/8 | 3 |
+
+Bajarlo tiene un costo con las notas sueltas: el detector tambien ve el
+click de una nota que se corta en seco. Ese ataque se descarta porque no
+tiene nota, y desde este cambio ya no tapa a la nota que entra justo detras.
+
+Para repetir la medicion golpe a golpe:
 
 ```bash
 python3 detector_notas.py --umbral 0.004 --rasgueo
@@ -102,20 +114,19 @@ python3 detector_notas.py --umbral 0.004 --rasgueo
 
 La terminal marca el pulso: primero 8 golpes hacia abajo, despues 8 de
 abajo-arriba. Al final dice cuantos de cada tipo vio el detector con varios
-ajustes a la vez sobre el mismo audio: el factor del umbral y la banda de
-frecuencias que mira. Con rasgueos sintetizados:
+factores a la vez sobre el mismo audio. Con rasgueos sintetizados:
 
 ```
-factor  banda Hz  abajo arriba dobles sueltos sin medir
-   6.0   70-4000   3/16    0/8      0       0         0   <- el de hoy
-   2.5   70-4000  16/16    6/8      0       0         0
-   2.5  300-4000  16/16    8/8      0       0         0
+factor  abajo arriba dobles sueltos sin medir
+   3.0  16/16    3/8      0       0         0   <- el de hoy
+   6.0   3/16    0/8      0       0         0
 ```
 
 `dobles` son ataques de mas pegados a otro (un golpe contado dos veces);
 `sueltos`, ataques de mas lejos de todo golpe pedido (un roce de la mano al
 volver, o ruido); `sin medir`, ataques que el detector vio pero que se
-cortaron antes de poder medir nota o acorde.
+cortaron antes de poder medir nota o acorde. Los golpes hacia arriba, mas
+suaves y de menos cuerdas, son los que todavia se pierden.
 
 El audio de la medicion queda en `medicion_rasgueo.wav` (fuera de git). Un
 ajuste nuevo del detector se prueba sobre esos mismos golpes, sin tocar:
@@ -436,7 +447,7 @@ constructor:
 | Parametro | Defecto | Que hace |
 |---|---|---|
 | `umbral_ruido` | 0.003 | Puerta de ruido RMS. Bajar si el micro entrega poco nivel. |
-| `factor` (onset) | 6.0 | Cuantas veces la mediana reciente del flujo hay que superar. Bajar si pierde pulsaciones suaves, subir si dispara de mas. |
+| `factor` (onset) | 3.0 | Cuantas veces la mediana reciente del flujo hay que superar. Bajar si pierde pulsaciones suaves, subir si dispara de mas. |
 | `refractario_s` | 0.08 | Minimo entre dos ataques. Subir si un golpe cuenta doble. |
 | `retardo_onset_s` | 0.014 | Correccion del timestamp. Recalibrar contra un metronomo en la fase 4. |
 | `saltos_espera` / `saltos_pitch` | 3 / 3 | Cuanto esperar y cuantas lecturas promediar. Bajar da feedback mas rapido y pitch menos estable. |

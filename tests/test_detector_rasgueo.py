@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 
 from audio.analizador import Analizador
-from audio.onset import BANDA
-from detector_notas import (BANDA_SIN_GRAVES, CapturaArchivo, contar_golpes,
-                            modo_rasgueo, programa_rasgueo)
+from audio.onset import FACTOR
+from detector_notas import (CapturaArchivo, contar_golpes, modo_rasgueo,
+                            programa_rasgueo)
 from nucleo.acordes import ACORDES_ABIERTOS
 from test_acordes import SR, rasgueada
 from test_detector_acordes import CapturaFalsa
@@ -101,12 +101,12 @@ def audio_de_rasgueo(retraso=0.2):
     return x.astype(np.float32), fin
 
 
-AJUSTES = ((6.0, BANDA), (2.5, BANDA_SIN_GRAVES))
+FACTORES = (FACTOR, 6.0)
 
 
 def filas(salida):
     tabla = salida[salida.index("Golpes detectados"):].splitlines()
-    return [fila.split() for fila in tabla[2:2 + len(AJUSTES)]]
+    return [fila.split() for fila in tabla[2:2 + len(FACTORES)]]
 
 
 def test_la_corrida_completa_arma_la_tabla_y_guarda_el_audio(tmp_path,
@@ -115,19 +115,27 @@ def test_la_corrida_completa_arma_la_tabla_y_guarda_el_audio(tmp_path,
     analizador = Analizador()
     ruta = tmp_path / "rasgueo.wav"
 
-    total = modo_rasgueo(CapturaFalsa(x), analizador, ajustes=AJUSTES,
+    total = modo_rasgueo(CapturaFalsa(x), analizador, factores=FACTORES,
                          ruta_audio=ruta)
 
     salida = capsys.readouterr().out
-    hoy, sin_graves = filas(salida)
-    assert hoy[:2] == ["6.0", "70-4000"]
-    assert hoy[-4:] == ["<-", "el", "de", "hoy"]
-    assert sin_graves == ["2.5", "300-4000", "16/16", "8/8", "0", "0", "0"]
-    assert "Tus golpes respecto del aviso: +0.20 s en mediana" in salida
+    hoy, antes = filas(salida)
+    # El factor de hoy ve todos los golpes hacia abajo sin inventar
+    # ninguno; el de antes de medir con la guitarra real, menos de la mitad.
+    # Los golpes hacia arriba, suaves y de cuatro cuerdas, siguen costando.
+    assert hoy[:2] == ["3.0", "16/16"]
+    assert hoy[3:] == ["0", "0", "0", "<-", "el", "de", "hoy"]
+    assert antes[0] == "6.0"
+    assert int(antes[1].split("/")[0]) < 8
+    # Se toco 0.2 s despues de cada aviso. El rasgueo tarda 90 ms en cruzar
+    # las seis cuerdas y el ataque se marca donde el flujo supera el umbral,
+    # que puede ser a mitad del barrido.
+    linea = next(l for l in salida.splitlines() if l.startswith("Tus golpes"))
+    assert 0.2 <= float(linea.split()[5]) <= 0.25
     assert "Nivel de los golpes abajo :" in salida
     assert "Nivel de los golpes arriba:" in salida
     # El analizador recibido es el del primer ajuste: lo que cuenta es suyo.
-    assert total == sum(int(celda.split("/")[0]) for celda in hoy[2:4])
+    assert total == 16 + int(hoy[2].split("/")[0])
     assert analizador.t_actual >= fin + 1.0
     # Los avisos salieron en orden y llegaron hasta el final.
     assert salida.index("1)") < salida.index("2)") < salida.rindex("listo")
@@ -138,13 +146,13 @@ def test_el_audio_guardado_se_repite_con_el_mismo_resultado(tmp_path,
                                                             capsys):
     x, _ = audio_de_rasgueo()
     ruta = tmp_path / "rasgueo.wav"
-    modo_rasgueo(CapturaFalsa(x), Analizador(), ajustes=AJUSTES,
+    modo_rasgueo(CapturaFalsa(x), Analizador(), factores=FACTORES,
                  ruta_audio=ruta)
     en_vivo = filas(capsys.readouterr().out)
 
     captura = CapturaArchivo(ruta)
     assert captura.sr == SR
-    modo_rasgueo(captura, Analizador(sr=captura.sr), ajustes=AJUSTES)
+    modo_rasgueo(captura, Analizador(sr=captura.sr), factores=FACTORES)
     repetido = filas(capsys.readouterr().out)
 
     assert repetido == en_vivo

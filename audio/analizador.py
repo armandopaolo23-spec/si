@@ -253,6 +253,11 @@ class Analizador:
 
         if f0 is None and energias is None:
             self.descartados += 1
+            # Lo que no se pudo medir no era un golpe, y no tiene por que
+            # tapar al que venga detras: el corte seco de una nota dispara
+            # un ataque falso que la puerta cierra enseguida, y sin esto el
+            # refractario se comia la nota siguiente.
+            self._t_ultimo_disparo = -1e9
             return []
         return [Ataque(t=pendiente.t, nivel=pendiente.nivel,
                        flujo=pendiente.flujo, umbral=pendiente.umbral,
