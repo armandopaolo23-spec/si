@@ -23,6 +23,7 @@ PUROS = [
     "nucleo/simulacion.py",
     "nucleo/generador.py",
     "nucleo/acordes.py",
+    "nucleo/compases.py",
     "audio/croma.py",
     "juego/sesion.py",
     "juego/geometria.py",
