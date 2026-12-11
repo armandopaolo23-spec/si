@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Diagnostico del motor de audio en vivo, antes de montar el juego encima.
 
-Dos modos:
+Cuatro modos:
 
   ataques (por defecto)  Una linea por cada pulsacion detectada, con nota,
                          desviacion en cents, confianza y timestamp. Es el
@@ -15,6 +15,11 @@ Dos modos:
                          sugiere los umbrales para *tu* microfono. Conviene
                          correrlo antes que nada.
 
+  acordes                Para cada rasgueo, que dice el reconocedor de cada
+                         acorde indicado y por que. Guarda las energias
+                         medidas (no el audio) para revisar el reconocedor
+                         con lo que capta el microfono real.
+
 Instalacion (Ubuntu):
     sudo apt install libportaudio2
     pip install numpy sounddevice
@@ -24,19 +29,23 @@ Uso:
     python3 detector_notas.py                   # modo ataques
     python3 detector_notas.py --calibrar        # medir umbrales de tu micro
     python3 detector_notas.py --afinador        # modo afinador
+    python3 detector_notas.py --acordes Em,Am,B7   # diagnostico de acordes
     python3 detector_notas.py --dispositivo 3   # forzar un dispositivo
     python3 detector_notas.py --umbral 0.006    # subir la puerta de ruido
     python3 detector_notas.py --sr 48000        # si el micro no acepta 44100
 """
 
 import argparse
+import json
 import sys
 
 from audio.analizador import Analizador
 from audio.calibracion import estadisticas, recomendar
 from audio.captura import BLOQUE, SR, Captura, dispositivos
 from audio.notas import CUERDAS_ESTANDAR, hz_a_nota, midi_a_hz, nombre_midi
-from nucleo.acordes import nombrar
+from nucleo.acordes import (ACORDES_ABIERTOS, croma, nombrar, plantilla,
+                            reconocer, similitud)
+from nucleo.compases import cargar_canciones
 
 
 def barra_afinacion(cents, ancho=21):
@@ -98,6 +107,61 @@ def modo_ataques(captura, analizador, detalle=False):
             print(linea)
             t_anterior = ataque.t
     return total
+
+
+ARCHIVO_ACORDES = "medicion_acordes.json"
+
+
+def acordes_a_comparar(nombres, canciones):
+    """{nombre: midis} con los abiertos de siempre mas los pedidos.
+
+    Es el mismo conjunto contra el que compite un acorde en el juego cuando
+    la pista usa esos acordes. Las notas de los pedidos salen de
+    canciones.json, igual que en las pistas por compases.
+    """
+    import pista as formato_compases
+    acordes = dict(ACORDES_ABIERTOS)
+    for nombre in nombres:
+        acorde = formato_compases.buscar_acorde(nombre, None, canciones)
+        acordes[nombre] = tuple(formato_compases.notas_de(acorde, 0))
+    return acordes
+
+
+def informe_acorde(energias, nombre, acordes):
+    """Una columna del modo acordes: veredicto, presencia, croma y faltantes."""
+    midis = acordes[nombre]
+    r = reconocer(energias, midis, nombre=nombre, acordes=acordes)
+    parecido = similitud(croma(energias), plantilla(midis))
+    faltan = " ".join(nombre_midi(m) for m in r.faltantes) or "-"
+    veredicto = "SI" if r.acertado else "no"
+    return f"{nombre} {veredicto} {r.fraccion:.2f} {parecido:.2f} falta {faltan}"
+
+
+def modo_acordes(captura, analizador, nombres, ruta=ARCHIVO_ACORDES):
+    acordes = acordes_a_comparar(nombres, cargar_canciones())
+    print("Modo acordes. Rasguea cada acorde varias veces, con una pausa")
+    print("entre golpe y golpe. Ctrl+C para salir.")
+    print("Por acorde: si lo aceptaria, fraccion de notas que suenan,")
+    print("parecido de croma (0 a 1) y notas que no se oyeron.")
+    print()
+    medidos = []
+    for bloque in captura.bloques():
+        for ataque in analizador.procesar(bloque):
+            if ataque.energias is None:
+                continue
+            oido, _ = nombrar(ataque.energias, acordes)
+            columnas = " | ".join(informe_acorde(ataque.energias, nombre,
+                                                 acordes)
+                                  for nombre in nombres)
+            print(f"{ataque.t:8.3f}  ~{oido or '?':<5} {columnas}")
+            medidos.append({"t": round(ataque.t, 3),
+                            "nivel": round(ataque.nivel, 5),
+                            "energias": [float(e) for e in ataque.energias]})
+            # Se reescribe en cada golpe para que Ctrl+C no pierda nada.
+            with open(ruta, "w", encoding="utf-8") as archivo:
+                json.dump({"acordes": {n: list(acordes[n]) for n in nombres},
+                           "golpes": medidos}, archivo)
+    return len(medidos)
 
 
 # Segundos que se tiran al empezar cada etapa: cubren el movimiento de la
@@ -230,6 +294,8 @@ def main():
                     help="modo afinador en vez de modo ataques")
     ap.add_argument("--calibrar", action="store_true",
                     help="medir el ruido de sala y sugerir umbrales")
+    ap.add_argument("--acordes", default=None,
+                    help="diagnostico de acordes, por ejemplo Em,Am,B7")
     ap.add_argument("--detalle", action="store_true",
                     help="mostrar flujo, umbral y hueco entre ataques")
     ap.add_argument("--segundos", type=float, default=8.0,
@@ -255,6 +321,10 @@ def main():
                     total = modo_calibrar(captura, analizador, args.segundos)
                 elif args.afinador:
                     total = modo_afinador(captura, analizador)
+                elif args.acordes:
+                    total = modo_acordes(captura, analizador,
+                                         args.acordes.split(","))
+                    print(f"\nEnergias guardadas en {ARCHIVO_ACORDES}")
                 else:
                     total = modo_ataques(captura, analizador, args.detalle)
             except KeyboardInterrupt:
