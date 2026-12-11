@@ -275,6 +275,7 @@ python3 tocar.py --umbral 0.004             # arranca en modo espera
 python3 tocar.py --espera-ms 5000           # cuanto espera cada acorde
 python3 tocar.py --espera-ms 0              # espera sin limite
 python3 tocar.py --modo ritmo               # la pista no se detiene
+python3 detector_notas.py --acordes Em,Am,B7 --segundos 12   # que acepta
 ```
 
 Las pistas nuevas se escriben por compases (`FORMATO.md`) y las carga
@@ -297,14 +298,34 @@ El diagrama de la derecha sale de los datos y no de la digitacion calculada:
 dedos numerados, cejilla como barra, "capo en el N" si la pista lo tiene, y
 abajo el acorde que sigue.
 
-Contra que acordes se compara lo que suena: los acordes abiertos de siempre
-mas los de la pista. Uno de esos gana al esperado solo si se parece mas por
-croma **y** tiene al menos la misma fraccion de notas presentes. Con
-rasgueos sinteticos de los 61 temas de `canciones.json`, cada uno contra los
-acordes de su tema, eso acepta el 99.5 % de los acordes bien tocados y
-rechaza el 98.3 % de los equivocados; lo que se escapa son casi siempre
-pares donde uno contiene al otro (A contra A7 o Amaj7). Comparar contra los
-156 acordes de la base a la vez solo aceptaba el 36 % de los correctos.
+Como se decide si sono el acorde pedido: tienen que sonar al menos el 70 %
+de sus notas, y ningun otro acorde (los abiertos de siempre mas los de la
+pista) puede explicar lo que sono tanto o mejor. Contra cada uno se miran
+solo las notas que los distinguen: de Em contra Am, el si y el sol de Em
+contra el la y el do de Am. Es una regla **estricta** a proposito: a veces
+hace repetir un acorde bien tocado, pero casi nunca acepta uno equivocado.
+
+Se llego a ella midiendo con la guitarra real (`detector_notas.py --acordes`):
+con el microfono de la laptop casi todos los semitonos tienen algo de
+energia y la caja resuena en La2-La#2 y Sol#3-La3, asi que la regla anterior
+(por croma) aceptaba Em cuando se pedia Am. Con 43 rasgueos reales de Em, Am,
+B7, C, G y D, cada uno juzgado contra los seis:
+
+| | correctos aceptados | equivocados aceptados |
+|---|---|---|
+| regla anterior, por croma | 30 de 43 | 14 de 215 |
+| notas que distinguen | 29 de 43 | 1 de 215 |
+
+Con rasgueos sinteticos de los 61 temas de `canciones.json`, cada uno contra
+los acordes de su tema, acepta el 94.0 % de los correctos (antes 99.5 %) y
+rechaza el 99.81 % de los equivocados (antes 98.3 %). Lo que rechaza de los
+correctos son casi siempre acordes con septimas o novenas.
+
+Em sigue siendo el que mas cuesta con ese microfono (1 de 5 golpes
+aceptados): E2 no llega nunca y la nota que lo separa de B7 cae en una
+resonancia de la caja. Una calibracion que mida el color de la guitarra y
+lo descuente (entrega 3) lo mejoraria: con esos mismos golpes subiria a 32
+de 43 correctos sin mas equivocados.
 
 Limitacion conocida: en modo ritmo, con audio simulado, el ejercicio da 21
 de 23. Los dos que se pierden son cambios rapidos con el acorde anterior aun

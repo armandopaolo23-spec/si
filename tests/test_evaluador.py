@@ -3,6 +3,7 @@
 import pytest
 
 from audio.notas import midi_a_hz
+from nucleo.acordes import FRACCION_MINIMA, reconocer
 from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
                               FALLO, RETARDO_MOTOR_S, SIN_ALTURA, SIN_EVENTO,
                               Compensacion, Deteccion, Evaluador, Tolerancias)
@@ -204,10 +205,22 @@ def test_una_cuerda_floja_se_perdona_pero_se_informa():
     """Quien empieza no aprieta parejo. Un acorde al que le falta una cuerda
     se da por bueno, pero el resultado dice cual fue."""
     ev = Evaluador(pista_de(acorde(1.0, EM, nombre="Em")))
-    sin_la_tercera = [m for m in EM if m != 55]
-    resultados = ev.avanzar(1.0, [rasgueo(1.0, sin_la_tercera)])
+    sin_el_si_grave = [m for m in EM if m != 47]   # 5a cuerda, traste 2
+    resultados = ev.avanzar(1.0, [rasgueo(1.0, sin_el_si_grave)])
     assert tipos(resultados) == [ACIERTO]
-    assert 55 in resultados[0].faltantes
+    assert 47 in resultados[0].faltantes
+
+
+def test_sin_la_nota_que_lo_distingue_no_se_perdona_pero_se_informa():
+    """Sin el sol, Em suena mi-si-mi, lo mismo que E sin su sol sostenido:
+    no hay forma de saber cual se toco, y no se da por bueno. Pero el
+    resultado dice que cuerda falto, que es lo que hay que corregir."""
+    ev = Evaluador(pista_de(acorde(1.0, EM, nombre="Em")))
+    sin_el_sol = [m for m in EM if m != 55]
+    resultados = ev.avanzar(DESPUES, [rasgueo(1.0, sin_el_sol)])
+    assert ACIERTO not in tipos(resultados)
+    extra = next(r for r in resultados if r.tipo == EXTRA)
+    assert 55 in extra.faltantes
 
 
 def test_un_acorde_mal_armado_dice_que_cuerdas_faltaron():
@@ -228,15 +241,18 @@ def test_un_acorde_mal_armado_dice_que_cuerdas_faltaron():
 
 
 def test_las_notas_agudas_si_las_pueden_poner_los_armonicos():
-    """Limite conocido del metodo, que conviene tener escrito.
-
-    Tocando solo E2 y B2, los armonicos de E2 caen en E3, B3 y E4, que son
+    """Tocando solo E2 y B2, los armonicos de E2 caen en E3, B3 y E4, que son
     otras tres notas del acorde: fisicamente esas frecuencias suenan, asi que
-    medir presencia no puede distinguirlo de un Em completo. Lo que lo
-    delataria es el G3, que no es armonico de ninguna de las dos.
+    medir presencia no puede distinguirlo de un Em completo.
+
+    Lo que lo delata es el G3, que no es armonico de ninguna de las dos: es
+    la nota que separa Em de E, y la comparacion contra E la mira.
     """
+    reconocimiento = reconocer(energias_de(EM[:2]), EM, nombre="Em")
+    assert reconocimiento.fraccion >= FRACCION_MINIMA
+    assert not reconocimiento.acertado
     ev = Evaluador(pista_de(acorde(1.0, EM, nombre="Em")))
-    assert tipos(ev.avanzar(1.0, [rasgueo(1.0, EM[:2])])) == [ACIERTO]
+    assert ACIERTO not in tipos(ev.avanzar(1.0, [rasgueo(1.0, EM[:2])]))
 
 
 def test_un_rasgueo_tiene_ventana_temporal_mas_ancha_que_una_nota():

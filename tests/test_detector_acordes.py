@@ -5,7 +5,7 @@ import json
 import numpy as np
 
 from audio.analizador import SALTO, Analizador
-from audio.croma import NOTAS
+from audio.croma import MIDI_MINIMO, NOTAS
 from detector_notas import acordes_a_comparar, informe_acorde, modo_acordes
 from nucleo.compases import cargar_canciones
 from test_acordes import SR, rasgueada
@@ -68,6 +68,17 @@ def test_cada_etapa_anota_lo_tocado_y_resume_lo_aceptado(tmp_path, capsys):
 def test_el_informe_nombra_las_notas_que_faltan():
     acordes = {"Em": (40, 47, 52, 55, 59, 64)}
     energias = np.zeros(NOTAS)
-    assert informe_acorde(energias, "Em", acordes).startswith("Em no 0.00")
-    assert "falta E2 B2 E3 G3 B3 E4" in informe_acorde(energias, "Em",
-                                                         acordes)
+    assert (informe_acorde(energias, "Em", acordes)
+            == "Em no 0.00 falta E2 B2 E3 G3 B3 E4")
+
+
+def test_el_informe_dice_que_acorde_le_gano():
+    """Con todas las notas de Am sonando pero el si y el sol de Em mas
+    fuertes, no falta nada: lo que hay que decir es que gano Em."""
+    acordes = acordes_a_comparar(["Em", "Am"], cargar_canciones())
+    energias = np.full(NOTAS, 0.02)
+    for midi in (47, 52, 55, 59, 64):
+        energias[midi - MIDI_MINIMO] = 1.0
+    for midi in (45, 57, 60):
+        energias[midi - MIDI_MINIMO] = 0.2
+    assert informe_acorde(energias, "Am", acordes) == "Am no 1.00 gana Em"

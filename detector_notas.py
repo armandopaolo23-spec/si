@@ -44,8 +44,8 @@ from audio.analizador import Analizador
 from audio.calibracion import estadisticas, recomendar
 from audio.captura import BLOQUE, SR, Captura, dispositivos
 from audio.notas import CUERDAS_ESTANDAR, hz_a_nota, midi_a_hz, nombre_midi
-from nucleo.acordes import (ACORDES_ABIERTOS, croma, nombrar, plantilla,
-                            reconocer, similitud)
+from nucleo.acordes import (ACORDES_ABIERTOS, FRACCION_MINIMA, nombrar,
+                            reconocer)
 from nucleo.compases import cargar_canciones
 
 
@@ -129,13 +129,18 @@ def acordes_a_comparar(nombres, canciones):
 
 
 def informe_acorde(energias, nombre, acordes):
-    """Una columna del modo acordes: veredicto, presencia, croma y faltantes."""
+    """Una columna del modo acordes: veredicto, presencia y por que.
+
+    Si las notas estaban pero no se acepto, dice que acorde le gano.
+    """
     midis = acordes[nombre]
     r = reconocer(energias, midis, nombre=nombre, acordes=acordes)
-    parecido = similitud(croma(energias), plantilla(midis))
-    faltan = " ".join(nombre_midi(m) for m in r.faltantes) or "-"
-    veredicto = "SI" if r.acertado else "no"
-    return f"{nombre} {veredicto} {r.fraccion:.2f} {parecido:.2f} falta {faltan}"
+    texto = f"{nombre} {'SI' if r.acertado else 'no'} {r.fraccion:.2f}"
+    if r.faltantes:
+        texto += " falta " + " ".join(nombre_midi(m) for m in r.faltantes)
+    if not r.acertado and r.fraccion >= FRACCION_MINIMA:
+        texto += f" gana {r.nombre_oido}"
+    return texto
 
 
 def modo_acordes(captura, analizador, nombres, segundos,
@@ -150,6 +155,8 @@ def modo_acordes(captura, analizador, nombres, segundos,
     print("En cada etapa rasguea SOLO el acorde que se pide: un golpe hacia")
     print("abajo, dejarlo sonar, y otro a los 2 segundos mas o menos.")
     print("No uses el teclado durante la medicion.")
+    print("Por cada golpe y cada acorde: si lo aceptaria, que fraccion de sus")
+    print("notas sono, cuales faltaron y, si estaban todas, que acorde le gano.")
 
     medidos = []
     for tocado in nombres:
