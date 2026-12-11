@@ -4,7 +4,9 @@ import numpy as np
 import pytest
 
 from audio.analizador import Analizador
-from detector_notas import contar_golpes, modo_rasgueo, programa_rasgueo
+from audio.onset import BANDA
+from detector_notas import (BANDA_SIN_GRAVES, CapturaArchivo, contar_golpes,
+                            modo_rasgueo, programa_rasgueo)
 from nucleo.acordes import ACORDES_ABIERTOS
 from test_acordes import SR, rasgueada
 from test_detector_acordes import CapturaFalsa
@@ -39,47 +41,56 @@ def golpes_tocados(retraso, sin=()):
 
 def test_cuenta_todos_los_golpes_aunque_lleguen_tarde():
     tiempos, esperados = golpes_tocados(0.15)
-    conteo, de_mas, retraso, pares = contar_golpes(tiempos, esperados)
-    assert conteo == {"abajo": (16, 16), "arriba": (8, 8)}
-    assert de_mas == 0
-    assert retraso == pytest.approx(0.15)
-    assert len(pares) == 24
+    recuento = contar_golpes(tiempos, esperados)
+    assert recuento.conteo == {"abajo": (16, 16), "arriba": (8, 8)}
+    assert (recuento.dobles, recuento.sueltos) == (0, 0)
+    assert recuento.retraso == pytest.approx(0.15)
+    assert len(recuento.pares) == 24
 
 
-def test_los_golpes_que_faltan_y_los_de_mas_se_cuentan_aparte():
+def test_un_golpe_doble_y_un_roce_se_cuentan_aparte():
     tiempos, esperados = golpes_tocados(0.1, sin=("arriba",))
-    # Un doble disparo de un golpe y un ruido entre dos pulsos.
-    tiempos += [5.1 + 0.3, 9.6]
-    conteo, de_mas, _, _ = contar_golpes(tiempos, esperados)
-    assert conteo == {"abajo": (16, 16), "arriba": (0, 8)}
-    assert de_mas == 2
+    # El detector disparo dos veces en un golpe, y la mano rozo las cuerdas
+    # al volver, entre dos pulsos.
+    tiempos += [5.1 + 0.15, 9.6]
+    recuento = contar_golpes(tiempos, esperados)
+    assert recuento.conteo == {"abajo": (16, 16), "arriba": (0, 8)}
+    assert (recuento.dobles, recuento.sueltos) == (1, 1)
 
 
 def test_lo_que_suena_antes_y_despues_de_las_etapas_no_cuenta():
     tiempos, esperados = golpes_tocados(0.0)
     # Tocar durante la primera cuenta o despues del final no es "de mas".
     tiempos += [1.0, 2.0, 30.0]
-    _, de_mas, retraso, _ = contar_golpes(tiempos, esperados)
-    assert de_mas == 0
-    assert retraso == pytest.approx(0.0)
+    recuento = contar_golpes(tiempos, esperados)
+    assert (recuento.dobles, recuento.sueltos) == (0, 0)
+    assert recuento.retraso == pytest.approx(0.0)
 
 
-def test_un_golpe_fuera_de_tolerancia_no_se_empareja():
+@pytest.mark.parametrize("corrido, emparejado", [(0.35, True),
+                                                  (0.45, False)])
+def test_con_un_golpe_por_pulso_se_admite_mas_desfase(corrido, emparejado):
+    """En la primera etapa los golpes estan a un pulso: uno corrido 0.35 s
+    sigue siendo ese golpe. En la segunda, a medio pulso, ya no."""
     tiempos, esperados = golpes_tocados(0.0)
-    tiempos = [t + (0.35 if i == 0 else 0.0) for i, t in enumerate(tiempos)]
-    conteo, de_mas, _, _ = contar_golpes(tiempos, esperados)
-    assert conteo["abajo"] == (15, 16)
-    assert de_mas == 1
+    tiempos[0] += corrido
+    recuento = contar_golpes(tiempos, esperados)
+    assert recuento.conteo["abajo"] == ((16, 16) if emparejado else (15, 16))
+
+    tiempos, esperados = golpes_tocados(0.0)
+    indice = next(i for i, (_, _, etapa) in enumerate(esperados)
+                  if etapa == 2)
+    tiempos[indice] += 0.25
+    assert contar_golpes(tiempos, esperados).conteo["abajo"] == (15, 16)
 
 
-def test_la_corrida_completa_arma_la_tabla(capsys):
+def audio_de_rasgueo(retraso=0.2):
     """Abajo: las seis cuerdas de G. Arriba: solo las cuatro agudas, de la
     primera a la cuarta y mas suave, como sale con la mano real."""
     _, esperados, fin = programa_rasgueo(60)
     sol = ACORDES_ABIERTOS["G"]
     muestras = int((fin + 1.5) * SR)
     x = np.zeros(muestras)
-    retraso = 0.2
     for indice, (t, direccion, _) in enumerate(esperados):
         if direccion == "abajo":
             x += rasgueada(sol, t + retraso, muestras, semilla=indice + 1)
@@ -87,24 +98,53 @@ def test_la_corrida_completa_arma_la_tabla(capsys):
             x += rasgueada(sol[::-1][:4], t + retraso, muestras,
                            semilla=indice + 1, amplitud=0.08)
     x += np.random.default_rng(0).normal(0, 0.0015, muestras)
-    analizador = Analizador(factor_onset=6.0)
+    return x.astype(np.float32), fin
 
-    total = modo_rasgueo(CapturaFalsa(x.astype(np.float32)), analizador,
-                         factores=(6.0, 2.0))
+
+AJUSTES = ((6.0, BANDA), (2.5, BANDA_SIN_GRAVES))
+
+
+def filas(salida):
+    tabla = salida[salida.index("Golpes detectados"):].splitlines()
+    return [fila.split() for fila in tabla[2:2 + len(AJUSTES)]]
+
+
+def test_la_corrida_completa_arma_la_tabla_y_guarda_el_audio(tmp_path,
+                                                             capsys):
+    x, fin = audio_de_rasgueo()
+    analizador = Analizador()
+    ruta = tmp_path / "rasgueo.wav"
+
+    total = modo_rasgueo(CapturaFalsa(x), analizador, ajustes=AJUSTES,
+                         ruta_audio=ruta)
 
     salida = capsys.readouterr().out
-    tabla = salida[salida.index("Golpes detectados"):].splitlines()
-    assert tabla[1].split() == ["factor", "abajo", "arriba", "de", "mas",
-                                "sin", "medir"]
-    assert tabla[2].split()[0] == "6.0"
-    assert tabla[2].endswith("<- el de hoy")
-    assert tabla[3].split() == ["2.0", "16/16", "8/8", "0", "0"]
-    assert "Retraso tuyo respecto del aviso: +0.20 s" in salida
+    hoy, sin_graves = filas(salida)
+    assert hoy[:2] == ["6.0", "70-4000"]
+    assert hoy[-4:] == ["<-", "el", "de", "hoy"]
+    assert sin_graves == ["2.5", "300-4000", "16/16", "8/8", "0", "0", "0"]
+    assert "Tus golpes respecto del aviso: +0.20 s en mediana" in salida
     assert "Nivel de los golpes abajo :" in salida
     assert "Nivel de los golpes arriba:" in salida
-    # El analizador recibido es el del primer factor: lo que cuenta es suyo.
-    assert total == int(tabla[2].split()[1].split("/")[0]) + int(
-        tabla[2].split()[2].split("/")[0])
+    # El analizador recibido es el del primer ajuste: lo que cuenta es suyo.
+    assert total == sum(int(celda.split("/")[0]) for celda in hoy[2:4])
     assert analizador.t_actual >= fin + 1.0
     # Los avisos salieron en orden y llegaron hasta el final.
     assert salida.index("1)") < salida.index("2)") < salida.rindex("listo")
+    assert ruta.exists()
+
+
+def test_el_audio_guardado_se_repite_con_el_mismo_resultado(tmp_path,
+                                                            capsys):
+    x, _ = audio_de_rasgueo()
+    ruta = tmp_path / "rasgueo.wav"
+    modo_rasgueo(CapturaFalsa(x), Analizador(), ajustes=AJUSTES,
+                 ruta_audio=ruta)
+    en_vivo = filas(capsys.readouterr().out)
+
+    captura = CapturaArchivo(ruta)
+    assert captura.sr == SR
+    modo_rasgueo(captura, Analizador(sr=captura.sr), ajustes=AJUSTES)
+    repetido = filas(capsys.readouterr().out)
+
+    assert repetido == en_vivo

@@ -28,7 +28,7 @@ import numpy as np
 
 from audio.croma import MARCO_ACORDE, MedidorArmonico
 from audio.notas import Nota, hz_a_nota
-from audio.onset import FACTOR, DetectorOnset
+from audio.onset import DetectorOnset
 from audio.yin import FMAX, FMIN, yin
 
 SR = 44100
@@ -108,13 +108,17 @@ class _Pendiente:
 
 
 class Analizador:
-    """Alimentar con procesar(bloque); devuelve la lista de ataques nuevos."""
+    """Alimentar con procesar(bloque); devuelve la lista de ataques nuevos.
+
+    onset es el DetectorOnset a usar; sin el, uno con los valores de
+    audio/onset.py. El diagnostico de rasgueo lo cambia para comparar ajustes.
+    """
 
     def __init__(self, sr=SR, marco=MARCO, salto=SALTO,
                  umbral_ruido=UMBRAL_RUIDO, conf_minima=CONF_MINIMA,
                  saltos_espera=SALTOS_ESPERA, saltos_pitch=SALTOS_PITCH,
                  saltos_vida=SALTOS_VIDA, saltos_acorde=SALTOS_ACORDE,
-                 refractario_s=REFRACTARIO_S, factor_onset=FACTOR,
+                 refractario_s=REFRACTARIO_S, onset=None,
                  retardo_onset_s=RETARDO_ONSET_S, fmin=FMIN, fmax=FMAX):
         self.sr = sr
         self.marco = marco
@@ -130,7 +134,7 @@ class Analizador:
         self.fmin = fmin
         self.fmax = fmax
 
-        self._onset = DetectorOnset(sr, factor=factor_onset)
+        self._onset = onset or DetectorOnset(sr)
         self._medidor = MedidorArmonico(sr)
         self._buffer = np.zeros(marco, dtype=np.float64)
         # Buffer aparte y mas largo para el analisis armonico del acorde.

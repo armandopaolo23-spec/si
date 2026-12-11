@@ -52,7 +52,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 583 pruebas, ~15 s
+python3 -m pytest tests/ -q          # 585 pruebas, ~15 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -92,9 +92,9 @@ Con rasgueos no vale esa regla: un golpe sobre un acorde que todavia suena
 llega apenas a 1x-2x, y muchos ni llegan. El acorde que sigue sonando mueve
 el flujo todo el tiempo (sus armonicos baten entre si) y el umbral sube con
 el; el golpe nuevo, ademas, reparte su energia en los ~90 ms que tarda la
-mano en cruzar las cuerdas. Con rasgueos sintetizados a 60 pulsos por
-minuto el detector de hoy ve 3 de 16 golpes hacia abajo. Para medirlo con
-la guitarra real, golpe a golpe:
+mano en cruzar las cuerdas. Con la guitarra real a 60 pulsos por minuto el
+detector de hoy vio 4 de 16 golpes hacia abajo y 1 de 8 hacia arriba. Para
+medirlo golpe a golpe:
 
 ```bash
 python3 detector_notas.py --umbral 0.004 --rasgueo
@@ -102,17 +102,27 @@ python3 detector_notas.py --umbral 0.004 --rasgueo
 
 La terminal marca el pulso: primero 8 golpes hacia abajo, despues 8 de
 abajo-arriba. Al final dice cuantos de cada tipo vio el detector con varios
-factores de umbral a la vez, sobre el mismo audio:
+ajustes a la vez sobre el mismo audio: el factor del umbral y la banda de
+frecuencias que mira. Con rasgueos sintetizados:
 
 ```
- factor    abajo   arriba  de mas sin medir
-    6.0     3/16      0/8       0         0   <- el de hoy
-    2.0    16/16      8/8       0         0
+factor  banda Hz  abajo arriba dobles sueltos sin medir
+   6.0   70-4000   3/16    0/8      0       0         0   <- el de hoy
+   2.5   70-4000  16/16    6/8      0       0         0
+   2.5  300-4000  16/16    8/8      0       0         0
 ```
 
-`de mas` son ataques donde no se pidio golpe (dobles disparos); `sin medir`,
-ataques que el detector vio pero que se cortaron antes de poder medir nota o
-acorde.
+`dobles` son ataques de mas pegados a otro (un golpe contado dos veces);
+`sueltos`, ataques de mas lejos de todo golpe pedido (un roce de la mano al
+volver, o ruido); `sin medir`, ataques que el detector vio pero que se
+cortaron antes de poder medir nota o acorde.
+
+El audio de la medicion queda en `medicion_rasgueo.wav` (fuera de git). Un
+ajuste nuevo del detector se prueba sobre esos mismos golpes, sin tocar:
+
+```bash
+python3 detector_notas.py --umbral 0.004 --rasgueo --repetir medicion_rasgueo.wav
+```
 
 Para comprobar que el microfono capta bien cada cuerda y para afinar:
 
