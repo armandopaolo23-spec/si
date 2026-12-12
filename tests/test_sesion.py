@@ -2,12 +2,13 @@
 
 import pytest
 
+from juego.ajustes import FILAS, Ajustes
 from nucleo.evaluador import Tolerancias
 from nucleo.pista import (EventoAcorde, EventoGolpe, Pista, cargar,
                           desde_dict)
 from nucleo.puntaje import puntos_por_acierto
-from juego.sesion import (ACERTADA, FALLADA, JUGANDO, MENU, PENDIENTE,
-                          RESULTADOS, Sesion)
+from juego.sesion import (ACERTADA, AJUSTES, CALIBRACION, FALLADA, JUGANDO,
+                          MENU, PENDIENTE, RESULTADOS, Sesion)
 from nucleo.simulacion import PERFILES, generar_detecciones
 
 
@@ -311,7 +312,8 @@ def test_el_desfase_corre_las_detecciones_antes_de_comparar():
     from audio.notas import midi_a_hz
     adelanto = 0.073
     for desfase, esperado in ((0.0, -adelanto), (adelanto, 0.0)):
-        s = sesion(ventana_vista_s=3.0, desfase_s=desfase)
+        s = sesion(ventana_vista_s=3.0,
+                   ajustes=Ajustes(desfase_notas_ms=1000 * desfase))
         s.empezar(0.0)
         t = 3.0 - adelanto                      # se toca antes de tiempo
         s.avanzar(3.0, [AtaqueFalso(t, midi_a_hz(40))])
@@ -324,7 +326,8 @@ def tocar_notas_corridas(adelanto, desfase=0.0, cantidad=6):
     """Toca una pista de notas sueltas, todas `adelanto` segundos antes."""
     from audio.notas import midi_a_hz
     pista = pista_simple(cantidad=cantidad, paso=1.0)
-    s = sesion([pista], ventana_vista_s=3.0, desfase_s=desfase)
+    s = sesion([pista], ventana_vista_s=3.0,
+               ajustes=Ajustes(desfase_notas_ms=1000 * desfase))
     s.empezar(0.0)
     for evento in pista.eventos:
         t = 3.0 + evento.t
@@ -338,7 +341,8 @@ def tocar_pista_mixta(adelanto_notas, adelanto_acordes, desfase_acorde=0.0):
     from audio.notas import midi_a_hz
     from nucleo.simulacion import energias_de
     pista = cargar("pistas/ejercicios/04_acordes_y_melodia.json")
-    s = sesion([pista], ventana_vista_s=3.0, desfase_acorde_s=desfase_acorde)
+    s = sesion([pista], ventana_vista_s=3.0,
+               ajustes=Ajustes(desfase_acordes_ms=1000 * desfase_acorde))
     s.empezar(0.0)
     for evento in pista.eventos:
         t = 3.0 + evento.t
@@ -558,3 +562,160 @@ def test_un_golpe_no_da_puntos_ni_aviso_y_queda_marcado():
     assert {v.indice: v.estado for v in s.golpes_en_vista()} == {2: FALLADA}
     assert all(a.t_pista < 0.5 for a in s.avisos_vigentes())
     assert (s.resumen.racha, s.resumen.fallos) == (1, 0)
+
+
+# ------------------------------------------------------------------ ajustes
+
+def test_los_ajustes_se_abren_solo_desde_el_menu():
+    s = sesion()
+    s.abrir_ajustes()
+    assert s.estado == AJUSTES
+    s.al_menu()
+    s.empezar(0.0)
+    s.abrir_ajustes()
+    assert s.estado == JUGANDO
+
+
+def test_en_los_ajustes_las_flechas_eligen_ajuste_y_no_pista():
+    s = sesion([pista_simple(), pista_simple()])
+    s.abrir_ajustes()
+    s.mover_seleccion(1)
+    assert s.fila_ajuste == 1 and s.seleccion == 0
+    s.mover_seleccion(-2)
+    assert s.fila_ajuste == len(FILAS) - 1
+
+
+def test_un_ajuste_cambiado_vale_para_la_proxima_pasada():
+    s = sesion()
+    s.abrir_ajustes()
+    s.fila_ajuste = [fila.campo for fila in FILAS].index("tolerancia_cents")
+    s.cambiar_ajuste(2)
+    assert s.ajustes.tolerancia_cents == 45
+    assert s.tolerancias.cents == 45
+    s.al_menu()
+    s.empezar(0.0)
+    # Una nota 40 cents alta ya no es nota de mas.
+    from audio.notas import midi_a_hz
+    s.avanzar(3.0, [AtaqueFalso(3.0, midi_a_hz(40.4))])
+    s.avanzar(3.5)
+    assert s.resumen.aciertos == 1
+
+
+def test_cambiar_un_ajuste_fuera_de_la_pantalla_no_hace_nada():
+    s = sesion()
+    s.cambiar_ajuste(1)
+    assert s.ajustes == Ajustes()
+
+
+def test_los_desfases_salen_de_los_ajustes():
+    s = sesion(ajustes=Ajustes(desfase_notas_ms=20, desfase_acordes_ms=105,
+                               espera_s=4))
+    assert s.desfase_s == pytest.approx(0.020)
+    assert s.desfase_acorde_s == pytest.approx(0.105)
+    assert s.espera_s == 4
+
+
+# -------------------------------------------------------------- calibracion
+
+def marco(t, nivel=0.02, f0=0.0, confianza=0.0):
+    from audio.analizador import MarcoAnalizado
+    return MarcoAnalizado(t, nivel, f0, confianza, 0.0, 0.0)
+
+
+def test_la_calibracion_escucha_sin_empezar_ninguna_pista():
+    from audio.notas import midi_a_hz
+    s = sesion()
+    s.abrir_calibracion()
+    assert s.estado == CALIBRACION
+    resultados = s.avanzar(1.0, [AtaqueFalso(1.0, midi_a_hz(40))],
+                           marco(1.0, f0=midi_a_hz(40), confianza=0.95))
+    assert resultados == ()
+    assert s.escucha.afinador.nombre == "E2"
+    assert s.escucha.golpe.nota == "E2"
+    assert s.resumen is None
+
+
+def test_la_calibracion_usa_la_puerta_de_los_ajustes():
+    s = sesion(ajustes=Ajustes(umbral_ruido=0.01))
+    s.abrir_calibracion()
+    s.avanzar(1.0, (), marco(1.0, nivel=0.005))
+    assert s.escucha.silencio
+    s.avanzar(1.1, (), marco(1.1, nivel=0.02))
+    assert not s.escucha.silencio
+
+
+def test_entrar_a_la_calibracion_empieza_de_cero():
+    from audio.notas import midi_a_hz
+    s = sesion()
+    s.abrir_calibracion()
+    s.avanzar(5.0, (), marco(5.0, f0=midi_a_hz(45), confianza=0.95))
+    s.al_menu()
+    s.abrir_calibracion()
+    assert all(lectura.cents is None for lectura in s.escucha.cuerdas)
+
+
+def medir_sala(s, silencio=0.001, guitarra=0.02):
+    from juego.escucha import DURACION_S, GUITARRA, PREPARACION_S, SILENCIO
+    s.medir_ruido()
+    t = 0.0
+    for nivel, etapa in ((silencio, SILENCIO), (guitarra, GUITARRA)):
+        fin = t + PREPARACION_S + DURACION_S[etapa] + 0.1
+        while t < fin:
+            t += 0.02
+            s.avanzar(t, (), marco(t, nivel=nivel))
+
+
+def test_la_puerta_sugerida_se_usa_solo_al_pedirlo():
+    s = sesion()
+    s.abrir_calibracion()
+    medir_sala(s)
+    sugerida = s.escucha.puerta.umbral
+    assert s.ajustes.umbral_ruido == Ajustes().umbral_ruido
+    assert not s.puerta_aplicada
+    s.aplicar_puerta()
+    assert s.ajustes.umbral_ruido == pytest.approx(sugerida, rel=1e-3)
+    assert s.puerta_aplicada
+
+
+def test_sin_medicion_no_hay_puerta_que_aplicar():
+    s = sesion()
+    s.abrir_calibracion()
+    s.aplicar_puerta()
+    assert s.ajustes == Ajustes()
+    assert not s.puerta_aplicada
+
+
+# ---------------------------------------------------- desfase desde resultados
+
+def test_el_desfase_sugerido_se_pone_en_los_ajustes():
+    s = tocar_notas_corridas(0.073)
+    assert s.estado == RESULTADOS
+    s.aplicar_desfase()
+    assert s.ajustes.desfase_notas_ms == 73
+    assert s.desfase_aplicado
+    # La sugerencia sigue siendo la de la pasada, no una correccion encima.
+    assert s.desfase_sugerido_notas_ms == 73
+    s.reintentar(0.0)
+    assert not s.desfase_aplicado
+
+
+def test_el_desfase_de_los_acordes_va_aparte():
+    s = tocar_pista_mixta(adelanto_notas=0.010, adelanto_acordes=0.109)
+    s.aplicar_desfase()
+    assert s.ajustes.desfase_acordes_ms == 109
+    assert s.ajustes.desfase_notas_ms == 0
+
+
+def test_sin_sugerencia_no_se_toca_el_desfase():
+    s = tocar_notas_corridas(0.010)
+    s.aplicar_desfase()
+    assert s.ajustes.desfase_notas_ms == 0
+    assert not s.desfase_aplicado
+
+
+def test_en_el_modo_espera_no_se_aplica_desfase():
+    """En el modo espera el tiempo no se califica: no hay desfase que medir."""
+    s = tocar_notas_corridas(0.073)
+    s.modo = "espera"
+    s.aplicar_desfase()
+    assert s.ajustes.desfase_notas_ms == 0

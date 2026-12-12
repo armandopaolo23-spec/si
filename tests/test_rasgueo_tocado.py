@@ -16,6 +16,7 @@ import pytest
 
 from audio.analizador import SALTO, Analizador
 from audio.notas import midi_a_hz
+from juego.ajustes import Ajustes
 from juego.sesion import ESPERA, RESULTADOS, RITMO, Sesion
 from nucleo.compases import cargar
 from nucleo.evaluador import GOLPE_A_TIEMPO
@@ -81,7 +82,8 @@ def audio_de(pista):
 def tocar(pista, modo):
     """La sesion al terminar y cuantos golpes salieron a tiempo, por sentido."""
     audio = audio_de(pista)
-    sesion = Sesion([pista], ventana_vista_s=VISTA, modo=modo, espera_s=0)
+    sesion = Sesion([pista], ajustes=Ajustes(espera_s=0),
+                    ventana_vista_s=VISTA, modo=modo)
     analizador = Analizador()
     sesion.empezar(0.0)
     a_tiempo = Counter()

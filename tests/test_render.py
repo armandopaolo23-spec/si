@@ -435,3 +435,69 @@ def test_los_resultados_cuentan_los_golpes(pantalla, pistas):
     assert sesion.resumen.golpes_total == 65
     Renderizador(pantalla).dibujar(sesion)
     assert pinto_algo(pantalla)
+
+
+def test_cada_ajuste_se_dibuja_elegido(pantalla, pistas):
+    from juego.ajustes import FILAS
+    sesion = Sesion(pistas)
+    sesion.abrir_ajustes()
+    renderizador = Renderizador(pantalla)
+    for _ in FILAS:
+        renderizador.dibujar(sesion)
+        assert pinto_algo(pantalla)
+        sesion.cambiar_ajuste(-50)
+        sesion.mover_seleccion(1)
+    renderizador.dibujar(sesion)
+
+
+def test_la_calibracion_se_dibuja_en_cada_momento(pantalla, pistas):
+    """Recien abierta, con una nota, con un rasgueo, midiendo y al sugerir."""
+    from audio.analizador import MarcoAnalizado
+    from nucleo.simulacion import energias_de
+    sesion = Sesion(pistas)
+    sesion.abrir_calibracion()
+    renderizador = Renderizador(pantalla)
+    renderizador.dibujar(sesion)
+    assert pinto_algo(pantalla)
+
+    t = 1.0
+    sesion.avanzar(t, [AtaqueFalso(t, midi_a_hz(40))],
+                   MarcoAnalizado(t, 0.02, midi_a_hz(40.3), 0.95, 0.0, 0.0))
+    renderizador.dibujar(sesion)
+    sesion.avanzar(t, [AtaqueFalso(t, energias=energias_de((47, 52, 55)))])
+    renderizador.dibujar(sesion)
+
+    sesion.medir_ruido()
+    while sesion.escucha.medicion is not None or sesion.escucha.puerta is None:
+        t += 0.05
+        # Casi el mismo nivel en silencio y tocando: sale con avisos.
+        sesion.avanzar(t, (), MarcoAnalizado(t, 0.004 if t < 6 else 0.005,
+                                             0.0, 0.0, 0.0, 0.0))
+        renderizador.dibujar(sesion)
+    assert sesion.escucha.puerta.avisos
+    sesion.aplicar_puerta()
+    renderizador.dibujar(sesion)
+    assert pinto_algo(pantalla)
+
+
+def test_los_resultados_dicen_si_el_desfase_ya_se_aplico(pantalla, pistas):
+    sesion = Sesion([pistas[0]], ventana_vista_s=3.0)
+    sesion.empezar(0.0)
+    for evento in pistas[0].eventos:
+        t = 3.0 + evento.t - 0.073
+        sesion.avanzar(3.0 + evento.t, [AtaqueFalso(t, midi_a_hz(evento.midi))])
+    sesion.avanzar(1000.0)
+    sesion.aplicar_desfase()
+    assert sesion.desfase_aplicado
+    Renderizador(pantalla).dibujar(sesion)
+    assert pinto_algo(pantalla)
+
+
+def test_los_textos_largos_se_parten_en_renglones(pantalla):
+    from juego.render import _envolver
+    fuente = pygame.font.Font(None, 22)
+    texto = "una frase bastante larga que no entra en un solo renglon angosto"
+    renglones = _envolver(texto, fuente, 150)
+    assert len(renglones) > 1
+    assert " ".join(renglones) == texto
+    assert all(fuente.size(renglon)[0] <= 150 for renglon in renglones)

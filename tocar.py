@@ -17,20 +17,30 @@ Las pistas salen de tres lugares: pistas/ejercicios/ (los ejercicios del
 juego), pistas/ (las escritas por compases, ver FORMATO.md) y
 pistas/generadas/ (las de generar_pista.py).
 
+Los ajustes (espera, tolerancias, puerta de ruido, desfases) se cambian en
+el juego con A y se guardan en ajustes.json. Una opcion de aca vale por
+encima de lo guardado; si despues se cambia algo en la pantalla de
+ajustes, se guarda todo lo que se ve ahi, opciones incluidas.
+
 Controles:
-    menu        flechas para elegir, Enter para tocar, M para cambiar de
-                modo, Esc para salir
-    jugando     Esc para volver al menu
-    resultados  Enter para el menu, R para repetir
+    menu         flechas para elegir, Enter para tocar, M para cambiar de
+                 modo, A ajustes, C calibracion, Esc para salir
+    ajustes      arriba y abajo eligen, izquierda y derecha cambian,
+                 Esc o Enter vuelven al menu
+    calibracion  S mide el ruido de la sala, Enter usa la puerta sugerida,
+                 Esc vuelve al menu
+    jugando      Esc para volver al menu
+    resultados   Enter para el menu, R para repetir
 """
 
 import argparse
 import glob
 import sys
+from dataclasses import replace
 
 from audio.analizador import SR
+from juego.ajustes import ARCHIVO, leer
 from nucleo.compases import cargar, cargar_canciones
-from nucleo.evaluador import ESPERA_S, Tolerancias
 from nucleo.pista import PistaInvalida
 
 
@@ -45,6 +55,21 @@ def rutas_de_pistas(argumentos):
     if not encontradas:
         raise SystemExit("No hay pistas en pistas/. Indica los archivos a mano.")
     return encontradas
+
+
+def ajustes_de(argumentos, guardados):
+    """Lo guardado, con lo que se haya pedido por linea de comandos encima."""
+    opciones = {
+        "umbral_ruido": argumentos.umbral,
+        "tolerancia_notas_ms": argumentos.tolerancia_ms,
+        "tolerancia_cents": argumentos.tolerancia_cents,
+        "desfase_notas_ms": argumentos.desfase_ms,
+        "desfase_acordes_ms": argumentos.desfase_acorde_ms,
+        "espera_s": (None if argumentos.espera_ms is None
+                     else argumentos.espera_ms / 1000.0),
+    }
+    return replace(guardados, **{campo: valor for campo, valor
+                                 in opciones.items() if valor is not None})
 
 
 def avisar_falta_pygame(error):
@@ -82,17 +107,17 @@ def main():
     ap.add_argument("--vista", type=float, default=None,
                     help="segundos de pista visibles (por defecto 3)")
     ap.add_argument("--tolerancia-ms", type=float, default=None,
-                    help="ventana temporal en milisegundos")
+                    help="ventana temporal de las notas sueltas, en ms")
     ap.add_argument("--tolerancia-cents", type=float, default=None,
                     help="ventana de afinacion en cents")
     ap.add_argument("--etiquetas", choices=("digitacion", "notas"),
                     default="digitacion",
                     help="que escribir sobre cada nota: la cuerda y el "
                          "traste (por defecto) o el nombre de la nota")
-    ap.add_argument("--desfase-ms", type=float, default=0.0,
+    ap.add_argument("--desfase-ms", type=float, default=None,
                     help="cuantos ms te adelantas en las notas sueltas; "
                          "la pantalla de resultados sugiere el valor")
-    ap.add_argument("--desfase-acorde-ms", type=float, default=0.0,
+    ap.add_argument("--desfase-acorde-ms", type=float, default=None,
                     help="lo mismo para los rasgueos, que se miden aparte "
                          "porque el barrido adelanta la primera cuerda")
     ap.add_argument("--modo", choices=("espera", "ritmo"), default="espera",
@@ -100,10 +125,11 @@ def main():
                          "acorde o nota hasta que suene bien; ritmo: sigue "
                          "sola y califica el tiempo. En el menu se cambia "
                          "con M")
-    ap.add_argument("--espera-ms", type=float, default=ESPERA_S * 1000,
+    ap.add_argument("--espera-ms", type=float, default=None,
                     help="en el modo espera, cuanto espera cada evento antes "
-                         "de saltarlo como fallo (por defecto "
-                         f"{ESPERA_S * 1000:.0f}; 0 = sin limite)")
+                         "de saltarlo como fallo (0 = sin limite)")
+    ap.add_argument("--ajustes", default=ARCHIVO,
+                    help=f"archivo de ajustes (por defecto {ARCHIVO})")
     args = ap.parse_args()
 
     try:
@@ -114,12 +140,10 @@ def main():
         print(error, file=sys.stderr)
         sys.exit(1)
 
-    por_defecto = Tolerancias()
-    tolerancias = Tolerancias(
-        temporal_s=(por_defecto.temporal_s if args.tolerancia_ms is None
-                    else args.tolerancia_ms / 1000.0),
-        cents=(por_defecto.cents if args.tolerancia_cents is None
-               else args.tolerancia_cents))
+    guardados, avisos = leer(args.ajustes)
+    for aviso in avisos:
+        print(aviso, file=sys.stderr)
+    ajustes = ajustes_de(args, guardados)
 
     # Se importa aca y no arriba para que --help funcione sin pygame puesto.
     try:
@@ -129,13 +153,10 @@ def main():
         sys.exit(1)
     try:
         analizador, sesion = ejecutar(
-            pistas, dispositivo=args.dispositivo, sr=args.sr,
-            umbral_ruido=args.umbral, tolerancias=tolerancias,
-            ventana_vista_s=args.vista,
-            desfase_s=args.desfase_ms / 1000.0,
-            desfase_acorde_s=args.desfase_acorde_ms / 1000.0,
-            etiquetas=args.etiquetas, modo=args.modo,
-            espera_s=args.espera_ms / 1000.0)
+            pistas, ajustes, ruta_ajustes=args.ajustes,
+            dispositivo=args.dispositivo, sr=args.sr,
+            ventana_vista_s=args.vista, etiquetas=args.etiquetas,
+            modo=args.modo)
     except RuntimeError as error:
         print(error, file=sys.stderr)
         sys.exit(1)
@@ -144,7 +165,8 @@ def main():
     print(f"Nivel maximo registrado: {analizador.pico_nivel:.4f}")
     if analizador.pico_nivel < 0.01:
         print("El nivel no paso de 0.01: el microfono esta cortando los "
-              "graves. Corre  python3 detector_notas.py --calibrar")
+              "graves. Mira la calibracion del juego (C en el menu) o corre  "
+              "python3 detector_notas.py --calibrar")
 
 
 if __name__ == "__main__":

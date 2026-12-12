@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 655 pruebas, ~40 s
+python3 -m pytest tests/ -q          # 724 pruebas, ~45 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -203,7 +203,9 @@ que el retardo no inventa fallos cuando se toca bien.
 | Temporal | +-120 ms | Cuanto antes o despues del `t` esperado vale el golpe. |
 | Afinacion | +-35 cents | Cuanta desviacion se perdona. +-50 seria "cualquier cosa que redondee a la nota correcta". |
 
-Ambas configurables en `nucleo/evaluador.py` (`Tolerancias`) y desde la CLI.
+Ambas configurables en `nucleo/evaluador.py` (`Tolerancias`), desde la CLI
+y en la pantalla de ajustes del juego (A en el menu), que tambien separa la
+ventana temporal de los acordes (+-250 ms).
 35 cents es generoso a proposito: una guitarra acustica con las cuerdas algo
 bajas da desviaciones de 15 a 25 cents constantes, y con una ventana mas
 estrecha el juego marcaria fallo por la afinacion del instrumento en vez de
@@ -231,9 +233,10 @@ python3 tocar.py --etiquetas notas  # nombres de nota en vez de cuerda/traste
 ```
 
 La pantalla de resultados informa el desfase de las notas sueltas y el de
-los rasgueos por separado, y si alguno es sistematico sugiere el comando que
-lo centra: `--desfase-ms` para las notas y `--desfase-acorde-ms` para los
-acordes. Van separados porque se midieron distintos con la guitarra real:
+los rasgueos por separado, y si alguno es sistematico sugiere el valor que
+lo centra; con D queda puesto en los ajustes (ver "ajustes y calibracion"
+mas abajo). Por linea de comandos son `--desfase-ms` para las notas y
+`--desfase-acorde-ms` para los acordes. Van separados porque se midieron distintos con la guitarra real:
 las notas sueltas salian 8-26 ms adelantadas y los rasgueos 109 ms. En un
 rasgueo el detector marca la primera cuerda del barrido, y si la intencion es
 que el golpe caiga en la caja, esa cuerda suena antes. Un desfase unico
@@ -348,7 +351,7 @@ se detiene y no sigue hasta que suena bien. Arriba aparece "Toca Em" y,
 si hay limite, cuantos segundos faltan para saltarlo; al vencer cuenta como
 fallo. Tocar un poco antes de que llegue vale con la ventana de siempre. En
 este modo no se califica el tiempo, asi que los resultados no muestran
-desfases ni sugieren `--desfase-ms`. **Modo ritmo**: el comportamiento de la
+desfases ni sugieren corregirlos. **Modo ritmo**: el comportamiento de la
 fase 4. Se cambia con M en el menu o con `--modo`.
 
 El diagrama de la derecha sale de los datos y no de la digitacion calculada:
@@ -465,6 +468,56 @@ va a quedar por debajo de lo que de verdad se toco. Afinar el detector para
 eso se puede probar contra `medicion_rasgueo.wav` con
 `detector_notas.py --repetir`.
 
+## Como verificar los ajustes y la calibracion
+
+```bash
+python3 tocar.py                  # A en el menu: ajustes; C: calibracion
+cat ajustes.json                  # aparece al cambiar el primer ajuste
+python3 -m pytest tests/test_ajustes.py tests/test_escucha.py \
+    tests/test_aplicacion.py -v
+```
+
+**Ajustes (A en el menu).** Siete valores que antes solo se cambiaban por
+linea de comandos: espera por acorde (0 = sin limite), tolerancia de
+afinacion, tolerancia de tiempo de notas y de acordes, puerta de ruido del
+microfono y los dos desfases. Arriba y abajo eligen, izquierda y derecha
+cambian, y abajo se explica cada uno con su valor por defecto. Valen desde
+ya: la puerta de ruido le llega al analizador en el mismo cuadro.
+
+Se guardan solos en `ajustes.json`, en la carpeta desde donde se corre el
+juego, y no van al repositorio porque dependen del microfono y de quien
+toca. El archivo se puede corregir a mano; si tiene algo raro, el juego
+avisa en la terminal y usa el valor por defecto para eso. Las opciones de
+`tocar.py` (`--umbral`, `--espera-ms`, `--tolerancia-ms`,
+`--tolerancia-cents`, `--desfase-ms`, `--desfase-acorde-ms`) van por encima
+de lo guardado para esa vez; si despues se cambia algo en la pantalla, se
+guarda lo que se ve, opciones incluidas. `--ajustes otro.json` usa otro
+archivo.
+
+**Calibracion (C en el menu).** Muestra lo que el microfono escucha:
+
+- el nivel de entrada en vivo con la puerta de ruido marcada en ambar: en
+  silencio la barra tiene que quedar a la izquierda de la marca, y al tocar
+  pasarla de largo;
+- la nota que suena, como un afinador, con su desvio en cents;
+- las seis cuerdas al aire con la ultima lectura de cada una: verde si esta
+  afinada (5 cents), ambar si alcanza para el juego (la tolerancia de
+  afinacion) y rojo si no. Si al tocar la 1a se enciende otra, el detector
+  la esta confundiendo;
+- el ultimo golpe: la nota, o el acorde al que se parecio el rasgueo y que
+  cuerdas no se oyeron ("suenan 5 de 6, falta 6a (E2)").
+
+S mide la sala igual que `detector_notas.py --calibrar`: 3 s de silencio y
+5 s tocando cuerdas al aire, con un segundo de preparacion antes de cada
+etapa para que no cuente el clic de la tecla. Sugiere una puerta y dice
+cuanto se separa la guitarra del ruido; la puerta se cambia recien con
+Enter, nunca sola.
+
+Para probarlo con la guitarra: abrir la calibracion, tocar cada cuerda al
+aire y ver que se encienda la que corresponde; despues S, medir, y Enter si
+la sugerencia tiene sentido. En los ajustes tiene que aparecer la nueva
+puerta.
+
 ## Estructura
 
 ```
@@ -485,7 +538,10 @@ nucleo/
   puntaje.py     puntos de un acierto segun la racha
   simulacion.py  toca una pista con detecciones inventadas, para probar
 juego/
-  sesion.py      maquina de estados menu / jugando / resultados (pura)
+  sesion.py      maquina de estados menu / ajustes / calibracion / jugando /
+                 resultados (pura)
+  ajustes.py     los ajustes de la pantalla y su archivo (pura)
+  escucha.py     lo que muestra la calibracion: nivel, afinador, cuerdas (pura)
   geometria.py   en que carril y a que altura va cada nota (pura)
   render.py      dibujo con pygame
   aplicacion.py  bucle principal: audio, sesion y render
@@ -532,7 +588,7 @@ constructor:
 
 | Parametro | Defecto | Que hace |
 |---|---|---|
-| `umbral_ruido` | 0.003 | Puerta de ruido RMS. Bajar si el micro entrega poco nivel. |
+| `umbral_ruido` | 0.003 | Puerta de ruido RMS. Bajar si el micro entrega poco nivel. En el juego se cambia en los ajustes y la calibracion la sugiere. |
 | `factor` (onset) | 3.0 | Cuantas veces la mediana reciente del flujo hay que superar. Bajar si pierde pulsaciones suaves, subir si dispara de mas. |
 | `refractario_s` | 0.08 | Minimo entre dos ataques. Subir si un golpe cuenta doble. |
 | `retardo_onset_s` | 0.014 | Correccion del timestamp. Recalibrar contra un metronomo en la fase 4. |

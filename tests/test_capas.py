@@ -27,6 +27,8 @@ PUROS = [
     "audio/croma.py",
     "juego/sesion.py",
     "juego/geometria.py",
+    "juego/ajustes.py",
+    "juego/escucha.py",
 ]
 
 PROHIBIDOS = {"sounddevice", "pygame"}

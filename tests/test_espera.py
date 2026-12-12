@@ -10,6 +10,7 @@ import pytest
 
 from audio.analizador import SALTO, Analizador
 from audio.notas import midi_a_hz
+from juego.ajustes import Ajustes
 from juego.sesion import (ESPERA, FALLADA, JUGANDO, MENU, RESULTADOS, RITMO,
                           Sesion)
 from nucleo.compases import cargar
@@ -298,7 +299,8 @@ def test_lo_que_suena_durante_la_entrada_sigue_sin_contar():
 
 
 def test_la_espera_vencida_marca_el_evento_como_fallado():
-    s = en_espera(pista_de(nota(1.0, 40), nota(2.0, 45)), espera_s=2.0)
+    s = en_espera(pista_de(nota(1.0, 40), nota(2.0, 45)),
+                  ajustes=Ajustes(espera_s=2.0))
     s.avanzar(VISTA + 2.0)
     s.avanzar(VISTA + 3.0)
     assert s.resumen.fallos == 1
@@ -378,7 +380,8 @@ def test_el_ejercicio_en_modo_espera_tocado_con_audio(reaccion_s):
     `reaccion_s` en tocar, y si el juego sigue esperando vuelve a probar.
     """
     pista = cargar("pistas/ejercicio-em-am-b7.json")
-    sesion = Sesion([pista], ventana_vista_s=VISTA, modo=ESPERA, espera_s=0)
+    sesion = Sesion([pista], ajustes=Ajustes(espera_s=0),
+                    ventana_vista_s=VISTA, modo=ESPERA)
     analizador = Analizador()
     sesion.empezar(0.0)
     ruido = np.random.default_rng(0)

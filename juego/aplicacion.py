@@ -12,17 +12,22 @@ El reloj del juego es el del audio (segundos de audio consumidos) y no el de
 pared. Asi un tiron del render no adelanta las notas ni corre las ventanas de
 tolerancia. La contra es que si el microfono deja de entregar audio el juego
 se congela, asi que eso se detecta y se avisa en pantalla.
+
+Los ajustes se guardan en cuanto cambian, y la puerta de ruido pasa al
+analizador en el mismo cuadro: en la calibracion se ve el efecto en vivo.
 """
 
+import sys
 import time
 
 import pygame
 
 from audio.analizador import SR, Analizador
 from audio.captura import BLOQUE, Captura
+from juego.ajustes import ARCHIVO, guardar
 from juego.render import ALTO, ANCHO, ETIQUETA_DIGITACION, Renderizador
-from juego.sesion import ESPERA, JUGANDO, MENU, RESULTADOS, Sesion
-from nucleo.evaluador import ESPERA_S
+from juego.sesion import (AJUSTES, CALIBRACION, ESPERA, MENU, RESULTADOS,
+                          Sesion)
 
 FPS = 60
 ESPERA_AVISO_AUDIO_S = 1.0     # sin audio nuevo por mas de esto, se avisa
@@ -31,10 +36,11 @@ ESPERA_AVISO_AUDIO_S = 1.0     # sin audio nuevo por mas de esto, se avisa
 def _manejar_teclado(evento, sesion, analizador):
     """Devuelve False si hay que cerrar el juego."""
     if evento.key == pygame.K_ESCAPE:
-        if sesion.estado == JUGANDO:
-            sesion.al_menu()
-            return True
-        return False
+        # Desde los resultados Esc cierra, como antes: se vuelve con Enter.
+        if sesion.estado in (MENU, RESULTADOS):
+            return False
+        sesion.al_menu()
+        return True
 
     if sesion.estado == MENU:
         if evento.key in (pygame.K_UP, pygame.K_LEFT):
@@ -45,29 +51,45 @@ def _manejar_teclado(evento, sesion, analizador):
             sesion.empezar(analizador.t_actual)
         elif evento.key == pygame.K_m:
             sesion.cambiar_modo()
+        elif evento.key == pygame.K_a:
+            sesion.abrir_ajustes()
+        elif evento.key == pygame.K_c:
+            sesion.abrir_calibracion()
+    elif sesion.estado == AJUSTES:
+        if evento.key == pygame.K_UP:
+            sesion.mover_seleccion(-1)
+        elif evento.key == pygame.K_DOWN:
+            sesion.mover_seleccion(1)
+        elif evento.key == pygame.K_LEFT:
+            sesion.cambiar_ajuste(-1)
+        elif evento.key == pygame.K_RIGHT:
+            sesion.cambiar_ajuste(1)
+        elif evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            sesion.al_menu()
+    elif sesion.estado == CALIBRACION:
+        if evento.key == pygame.K_s:
+            sesion.medir_ruido()
+        elif evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            sesion.aplicar_puerta()
     elif sesion.estado == RESULTADOS:
         if evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             sesion.al_menu()
         elif evento.key == pygame.K_r:
             sesion.reintentar(analizador.t_actual)
+        elif evento.key == pygame.K_d:
+            sesion.aplicar_desfase()
     return True
 
 
-def ejecutar(pistas, dispositivo=None, sr=SR, umbral_ruido=None,
-             tolerancias=None, ventana_vista_s=None, desfase_s=0.0,
-             desfase_acorde_s=0.0, etiquetas=ETIQUETA_DIGITACION,
-             modo=ESPERA, espera_s=ESPERA_S):
-    opciones = {} if umbral_ruido is None else {"umbral_ruido": umbral_ruido}
-    analizador = Analizador(sr=sr, **opciones)
+def ejecutar(pistas, ajustes, ruta_ajustes=ARCHIVO, dispositivo=None, sr=SR,
+             ventana_vista_s=None, etiquetas=ETIQUETA_DIGITACION, modo=ESPERA):
+    analizador = Analizador(sr=sr, umbral_ruido=ajustes.umbral_ruido)
 
     argumentos = {}
-    if tolerancias is not None:
-        argumentos["tolerancias"] = tolerancias
     if ventana_vista_s is not None:
         argumentos["ventana_vista_s"] = ventana_vista_s
-    sesion = Sesion(pistas, desfase_s=desfase_s,
-                    desfase_acorde_s=desfase_acorde_s, modo=modo,
-                    espera_s=espera_s, **argumentos)
+    sesion = Sesion(pistas, ajustes=ajustes, modo=modo, **argumentos)
+    guardados = sesion.ajustes
 
     pygame.init()
     pantalla = pygame.display.set_mode((ANCHO, ALTO))
@@ -90,7 +112,13 @@ def ejecutar(pistas, dispositivo=None, sr=SR, umbral_ruido=None,
                 ataques = []
                 for bloque in captura.drenar():
                     ataques.extend(analizador.procesar(bloque))
-                sesion.avanzar(analizador.t_actual, ataques)
+                sesion.avanzar(analizador.t_actual, ataques,
+                               analizador.ultimo_marco)
+
+                if sesion.ajustes != guardados:
+                    guardados = sesion.ajustes
+                    analizador.umbral_ruido = guardados.umbral_ruido
+                    _guardar(guardados, ruta_ajustes)
 
                 if analizador.t_actual > t_audio_previo:
                     t_audio_previo = analizador.t_actual
@@ -107,3 +135,12 @@ def ejecutar(pistas, dispositivo=None, sr=SR, umbral_ruido=None,
         pygame.quit()
 
     return analizador, sesion
+
+
+def _guardar(ajustes, ruta):
+    """Guarda los ajustes; si no se puede, avisa y el juego sigue igual."""
+    try:
+        guardar(ajustes, ruta)
+    except OSError as error:
+        print(f"No se pudieron guardar los ajustes en {ruta}: {error}",
+              file=sys.stderr)

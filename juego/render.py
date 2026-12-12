@@ -9,11 +9,13 @@ import math
 import pygame
 
 from audio.notas import nombre_midi
+from juego.ajustes import FILAS, POR_DEFECTO
+from juego.escucha import GUITARRA, posicion_nivel
 from juego.geometria import (MARGEN_SALIDA_S, digitacion_de_acorde,
                              digitacion_de_nota, indice_carril,
                              posicion_relativa, tablatura)
-from juego.sesion import (ACERTADA, ESPERA, FALLADA, JUGANDO, MENU,
-                          RESULTADOS, RITMO)
+from juego.sesion import (ACERTADA, AJUSTES, CALIBRACION, ESPERA, FALLADA,
+                          JUGANDO, MENU, RESULTADOS, RITMO)
 from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
                               FALLO, SIN_ALTURA, SIN_EVENTO)
 from nucleo.pista import CUERDAS, GOLPES_APAGADOS
@@ -70,6 +72,14 @@ DIAGRAMA_ALTO_FILA = 25
 DIAGRAMA_Y = 190
 DIAGRAMA_RADIO = 8
 
+ALTO_FILA_AJUSTE = 44
+
+# Afinador de la calibracion: escala de +-50 cents, y hasta cuanto una
+# cuerda se ve afinada. Para el juego alcanza con la tolerancia de
+# afinacion, pero para afinar conviene apuntar mas fino.
+ANCHO_AFINADOR = 420
+CENTS_AFINADA = 5
+
 
 # Como se presenta cada modo en el menu.
 TEXTO_MODO = {
@@ -122,6 +132,10 @@ class Renderizador:
         self.pantalla.fill(FONDO)
         if sesion.estado == MENU:
             self._menu(sesion)
+        elif sesion.estado == AJUSTES:
+            self._ajustes(sesion)
+        elif sesion.estado == CALIBRACION:
+            self._calibracion(sesion)
         elif sesion.estado == JUGANDO:
             self._juego(sesion)
         elif sesion.estado == RESULTADOS:
@@ -133,8 +147,8 @@ class Renderizador:
     def _menu(self, sesion):
         self._texto("Tutor de guitarra", (MARGEN_LATERAL, 70),
                     self.fuente_titulo)
-        self._texto("Flechas para elegir, Enter para tocar, M para cambiar "
-                    "de modo, Esc para salir",
+        self._texto("Flechas eligen, Enter toca, M cambia de modo, "
+                    "A ajustes, C calibracion, Esc sale",
                     (MARGEN_LATERAL, 118), self.fuente_chica, TEXTO_TENUE)
         self._texto(TEXTO_MODO[sesion.modo], (MARGEN_LATERAL, 140),
                     self.fuente_chica, ACENTO)
@@ -173,6 +187,176 @@ class Renderizador:
         if ultimo < len(sesion.pistas):
             self._texto(f"... {len(sesion.pistas) - ultimo} mas abajo",
                         (MARGEN_LATERAL, y - 6), self.fuente_chica, TEXTO_TENUE)
+
+    def _ajustes(self, sesion):
+        self._texto("Ajustes", (MARGEN_LATERAL, 50), self.fuente_titulo)
+        self._texto("Arriba y abajo eligen, izquierda y derecha cambian. Se "
+                    "guardan solos. Esc vuelve al menu.",
+                    (MARGEN_LATERAL, 98), self.fuente_chica, TEXTO_TENUE)
+        y = 140
+        derecha = self.ancho - MARGEN_LATERAL
+        for indice, fila in enumerate(FILAS):
+            elegida = indice == sesion.fila_ajuste
+            valor = fila.texto(getattr(sesion.ajustes, fila.campo))
+            if elegida:
+                rect = pygame.Rect(MARGEN_LATERAL - 20, y - 9,
+                                   self.ancho - 2 * MARGEN_LATERAL + 40, 36)
+                pygame.draw.rect(self.pantalla, PANEL, rect, border_radius=8)
+                pygame.draw.rect(self.pantalla, ACENTO, rect, width=2,
+                                 border_radius=8)
+                valor = f"<   {valor}   >"
+            self._texto(fila.titulo, (MARGEN_LATERAL, y), self.fuente,
+                        TEXTO if elegida else TEXTO_TENUE)
+            self._derecha(valor, derecha, y, self.fuente,
+                          ACENTO if elegida else TEXTO)
+            y += ALTO_FILA_AJUSTE
+
+        fila = FILAS[sesion.fila_ajuste]
+        y += 6
+        for linea in _envolver(fila.ayuda, self.fuente_chica,
+                               derecha - MARGEN_LATERAL):
+            self._texto(linea, (MARGEN_LATERAL, y), self.fuente_chica)
+            y += 22
+        por_defecto = fila.texto(getattr(POR_DEFECTO, fila.campo))
+        self._texto(f"Por defecto: {por_defecto}", (MARGEN_LATERAL, y + 4),
+                    self.fuente_chica, TEXTO_TENUE)
+
+    def _calibracion(self, sesion):
+        escucha = sesion.escucha
+        self._texto("Calibracion", (MARGEN_LATERAL, 50), self.fuente_titulo)
+        self._texto("Toca y mira que escucha. S mide el ruido de la sala, "
+                    "Esc vuelve al menu.",
+                    (MARGEN_LATERAL, 98), self.fuente_chica, TEXTO_TENUE)
+        self._medidor(escucha, sesion.ajustes.umbral_ruido, 132)
+        self._afinador(escucha, sesion.ajustes.tolerancia_cents, 200)
+        self._cuerdas_al_aire(escucha, sesion.ajustes.tolerancia_cents, 300)
+        self._golpe_oido(escucha, 392)
+        self._medicion(sesion, 456)
+
+    def _medidor(self, escucha, umbral, y):
+        """Nivel de entrada en vivo, con la puerta de ruido marcada."""
+        izquierda = MARGEN_LATERAL
+        ancho = self.ancho - 2 * MARGEN_LATERAL
+        self._texto("Nivel del microfono", (izquierda, y), self.fuente_chica,
+                    TEXTO_TENUE)
+        self._derecha(f"{escucha.nivel:.4f}   puerta {umbral:.4f}",
+                      izquierda + ancho, y, self.fuente_chica, TEXTO_TENUE)
+        barra = pygame.Rect(izquierda, y + 24, ancho, 18)
+        pygame.draw.rect(self.pantalla, PANEL, barra, border_radius=4)
+        lleno = int(ancho * posicion_nivel(escucha.nivel))
+        if lleno:
+            pygame.draw.rect(self.pantalla,
+                             TEXTO_TENUE if escucha.silencio else VERDE,
+                             pygame.Rect(izquierda, y + 24, lleno, 18),
+                             border_radius=4)
+        x_puerta = izquierda + ancho * posicion_nivel(umbral)
+        pygame.draw.line(self.pantalla, AMBAR, (x_puerta, y + 18),
+                         (x_puerta, y + 48), 3)
+
+    def _afinador(self, escucha, tolerancia_cents, y):
+        izquierda = MARGEN_LATERAL
+        afinador = escucha.afinador
+        if afinador is None:
+            texto = ("silencio: el nivel no pasa la puerta" if escucha.silencio
+                     else "suena algo, pero sin una nota clara")
+            self._texto(texto, (izquierda, y + 20), self.fuente, TEXTO_TENUE)
+            return
+        color = _color_afinacion(afinador.cents, tolerancia_cents)
+        self._texto(afinador.nombre, (izquierda, y + 6), self.fuente_titulo,
+                    color)
+        detalle = f"{afinador.cents:+.0f} cents   {afinador.f0:.1f} Hz"
+        if afinador.cuerda is not None:
+            detalle += f"   {afinador.cuerda}a al aire"
+        self._texto(detalle, (izquierda, y + 52), self.fuente_chica,
+                    TEXTO_TENUE)
+        # Escala de +-50 cents con la aguja en lo que suena.
+        centro = self.ancho - MARGEN_LATERAL - ANCHO_AFINADOR / 2
+        medio = ANCHO_AFINADOR / 2
+        pygame.draw.line(self.pantalla, PANEL, (centro - medio, y + 30),
+                         (centro + medio, y + 30), 6)
+        pygame.draw.line(self.pantalla, TEXTO_TENUE, (centro, y + 14),
+                         (centro, y + 46), 2)
+        x = centro + medio * max(-1.0, min(afinador.cents / 50.0, 1.0))
+        pygame.draw.circle(self.pantalla, color, (int(x), y + 30), 9)
+        self._centrado("-50", centro - medio, y + 46, self.fuente_cuerda,
+                       TEXTO_TENUE)
+        self._centrado("+50", centro + medio, y + 46, self.fuente_cuerda,
+                       TEXTO_TENUE)
+
+    def _cuerdas_al_aire(self, escucha, tolerancia_cents, y):
+        """La ultima lectura de cada cuerda al aire, de la 6a a la 1a."""
+        self._texto("Cuerdas al aire: toca cada una y mira si la reconoce",
+                    (MARGEN_LATERAL, y), self.fuente_chica, TEXTO_TENUE)
+        ancho = (self.ancho - 2 * MARGEN_LATERAL) / len(escucha.cuerdas)
+        for indice, lectura in enumerate(escucha.cuerdas):
+            x = MARGEN_LATERAL + ancho * indice
+            caja = pygame.Rect(x + 4, y + 26, ancho - 8, 54)
+            pygame.draw.rect(self.pantalla, PANEL, caja, border_radius=6)
+            if lectura.sonando:
+                pygame.draw.rect(self.pantalla, ACENTO, caja, width=2,
+                                 border_radius=6)
+            centro = caja.centerx
+            self._centrado(f"{lectura.cuerda}a  {lectura.nombre}", centro,
+                           y + 32, self.fuente_chica, TEXTO)
+            if lectura.cents is None:
+                self._centrado("--", centro, y + 54, self.fuente_chica,
+                               TEXTO_TENUE)
+            else:
+                self._centrado(f"{lectura.cents:+.0f} c", centro, y + 54,
+                               self.fuente_chica,
+                               _color_afinacion(lectura.cents,
+                                                tolerancia_cents))
+
+    def _golpe_oido(self, escucha, y):
+        golpe = escucha.golpe
+        if golpe is None:
+            texto, detalle = "Todavia no se oyo ningun golpe", None
+        elif golpe.nota is not None:
+            texto, detalle = f"Ultimo golpe: la nota {golpe.nota}", None
+        else:
+            texto = (f"Ultimo rasgueo: se parece a {golpe.acorde}   "
+                     f"(similitud {golpe.similitud:.2f})")
+            suenan = golpe.total - len(golpe.faltan)
+            detalle = (f"suenan las {golpe.total} notas" if not golpe.faltan
+                       else f"suenan {suenan} de {golpe.total}, falta "
+                            + ", ".join(golpe.faltan))
+        self._texto(texto, (MARGEN_LATERAL, y), self.fuente,
+                    TEXTO if golpe else TEXTO_TENUE)
+        if detalle:
+            self._texto(detalle, (MARGEN_LATERAL, y + 28), self.fuente_chica,
+                        TEXTO_TENUE)
+
+    def _medicion(self, sesion, y):
+        """La medicion del ruido de sala: como va, o lo que sugirio."""
+        escucha = sesion.escucha
+        medicion = escucha.medicion
+        if medicion is not None:
+            if medicion.etapa == GUITARRA:
+                texto = "Ahora toca cuerdas al aire, una tras otra"
+            else:
+                texto = "Silencio: apoya la guitarra y no toques nada"
+            self._texto(f"{texto}   {math.ceil(max(medicion.restante, 0))} s",
+                        (MARGEN_LATERAL, y), self.fuente, AMBAR)
+            return
+        puerta = escucha.puerta
+        if puerta is None:
+            self._texto("S mide la sala: 3 s de silencio y 5 s tocando, y "
+                        "sugiere una puerta de ruido.",
+                        (MARGEN_LATERAL, y), self.fuente_chica, TEXTO_TENUE)
+            return
+        estado = ("Ya es la que se usa." if sesion.puerta_aplicada
+                  else "Enter la usa y la guarda.")
+        self._texto(f"Puerta sugerida {puerta.umbral:.4f}: la guitarra sube "
+                    f"{puerta.separacion_nivel:.1f}x sobre el ruido. {estado}",
+                    (MARGEN_LATERAL, y), self.fuente_chica,
+                    TEXTO if sesion.puerta_aplicada else ACENTO)
+        y += 26
+        for aviso in puerta.avisos:
+            for linea in _envolver(aviso, self.fuente_chica,
+                                   self.ancho - 2 * MARGEN_LATERAL):
+                self._texto(linea, (MARGEN_LATERAL, y), self.fuente_chica,
+                            AMBAR)
+                y += 22
 
     def _pistas_visibles(self):
         """Cuantas filas del menu entran, dejando lugar para el aviso de abajo."""
@@ -566,17 +750,19 @@ class Renderizador:
             self._texto(valor, (MARGEN_LATERAL + 220, y - 2), self.fuente)
             y += 38
 
-        opciones = []
+        partes = []
         notas = sesion.desfase_sugerido_notas_ms if ritmo else None
         acordes = sesion.desfase_sugerido_acordes_ms if ritmo else None
         if notas is not None:
-            opciones.append(f"--desfase-ms {notas}")
+            partes.append(f"notas {notas:+d} ms")
         if acordes is not None:
-            opciones.append(f"--desfase-acorde-ms {acordes}")
-        if opciones:
-            self._texto("Hay un desfase sistematico. Para compensarlo:",
+            partes.append(f"acordes {acordes:+d} ms")
+        if partes:
+            self._texto("Hay un desfase sistematico. Para compensarlo: "
+                        + ", ".join(partes),
                         (MARGEN_LATERAL, y + 12), self.fuente_chica, AMBAR)
-            self._texto("python3 tocar.py " + " ".join(opciones),
+            self._texto("Desfase puesto en los ajustes." if sesion.desfase_aplicado
+                        else "D lo pone en los ajustes.",
                         (MARGEN_LATERAL, y + 36), self.fuente_chica, TEXTO)
             y += 48
 
@@ -645,6 +831,28 @@ def _ventana_menu(total, seleccion, visibles):
         return 0, total
     primero = min(max(seleccion - visibles // 2, 0), total - visibles)
     return primero, primero + visibles
+
+
+def _color_afinacion(cents, tolerancia_cents):
+    """Verde afinada, ambar alcanza para el juego, rojo no alcanza."""
+    if abs(cents) <= CENTS_AFINADA:
+        return VERDE
+    return AMBAR if abs(cents) <= tolerancia_cents else ROJO
+
+
+def _envolver(cadena, fuente, ancho_maximo):
+    """Parte un texto en renglones que entran en el ancho dado."""
+    renglones, actual = [], ""
+    for palabra in cadena.split():
+        candidato = f"{actual} {palabra}".strip()
+        if actual and fuente.size(candidato)[0] > ancho_maximo:
+            renglones.append(actual)
+            actual = palabra
+        else:
+            actual = candidato
+    if actual:
+        renglones.append(actual)
+    return renglones
 
 
 def _plural(cantidad, singular):
