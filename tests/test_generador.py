@@ -45,7 +45,7 @@ def test_do_mayor_sale_igual_al_ejercicio_2_escrito_a_mano():
     """La escala generada coincide nota por nota y pulso por pulso con la
     pista escrita a mano: el generador hace lo mismo que se haria a mano."""
     generada = escala("C", "mayor")
-    escrita = cargar("pistas/02_escala_do_mayor.json")
+    escrita = cargar("pistas/ejercicios/02_escala_do_mayor.json")
     assert midis(generada) == [e.midi for e in escrita.eventos]
     assert [e["t"] for e in generada["eventos"]] == \
         [e.t for e in escrita.eventos]

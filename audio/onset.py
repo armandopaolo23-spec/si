@@ -23,10 +23,14 @@ import numpy as np
 
 VENTANA = 1024         # ~23 ms: suficientemente corta para no borronear el ataque
 BANDA = (70.0, 4000.0)  # fuera de aqui solo hay zumbido de red y siseo del micro
-# El flujo de un ataque queda ~30 veces por encima del flujo del sostenido
-# (medido con pulsaciones sintetizadas), asi que conviene un umbral exigente:
-# con factores cercanos a 1 las fluctuaciones del decaimiento disparan solas.
-FACTOR = 6.0           # cuantas veces la mediana reciente hay que superar
+# Una nota que arranca desde el silencio supera al sostenido ~30 veces, pero
+# un rasgueo sobre un acorde que todavia suena no: los armonicos del acorde
+# baten entre si, el flujo se mueve todo el tiempo y la mediana sube. Medido
+# con la guitarra real y detector_notas.py --rasgueo (16 golpes abajo y 8
+# arriba, en G): con 6.0 se vieron 7 abajo y 0 arriba; con 3.0, 13 y 4 con
+# 2 ataques de mas; con 2.5, lo mismo pero con mas ataques de mas. Con
+# factores cercanos a 1 las fluctuaciones del decaimiento disparan solas.
+FACTOR = 3.0           # cuantas veces la mediana reciente hay que superar
 MARGEN = 1.0           # piso absoluto, para que el siseo del micro no dispare
 HISTORIA = 20          # ~0.23 s de flujo para calcular la mediana
 COMPRESION = 1000.0    # lambda de log(1 + lambda*mag)

@@ -33,8 +33,8 @@ def emparejar(ataques, reales):
 
 
 # La puerta de ruido tiene que ir acorde al nivel de entrada: con una señal
-# cuyas notas apenas llegan a 0.004 de RMS, la puerta por defecto de 0.003 se
-# come las cuerdas centrales. Es justo el ajuste que expone --umbral en la CLI.
+# cuyas notas apenas llegan a 0.005 de RMS, una puerta de 0.004 se come casi
+# todas las cuerdas. Es justo el ajuste que expone --umbral en la CLI.
 @pytest.mark.parametrize("recorte_graves, amplitud, umbral_ruido", [
     (0.0, 0.15, 0.003),      # señal limpia
     (0.7, 0.15, 0.003),      # microfono que recorta graves
@@ -176,15 +176,32 @@ def test_la_puerta_de_ruido_es_configurable():
 def test_una_puerta_demasiado_alta_se_come_las_notas_debiles():
     """Documenta el modo de falla que hay que diagnosticar con --umbral.
 
-    Si el microfono entrega las cuerdas graves muy debiles, la puerta por
-    defecto las descarta antes de que YIN las vea: no es un fallo del detector
-    de pitch sino de calibracion del nivel de entrada.
+    Si el microfono entrega las cuerdas muy debiles (aqui no pasan de 0.005
+    de RMS), una puerta de 0.004 las descarta antes de que YIN las vea: no es
+    un fallo del detector de pitch sino de calibracion del nivel de entrada.
     """
     notas = [(0.5 + 0.6 * i, midi_a_hz(midi), 0.55)
              for i, midi in enumerate(CUERDAS_ESTANDAR)]
     x, _ = secuencia(notas, 4.8, recorte_graves=1.0, amplitud=0.012)
-    assert len(analizar(x, umbral_ruido=0.003)[0]) < 6
+    assert len(analizar(x, umbral_ruido=0.004)[0]) < 6
     assert len(analizar(x, umbral_ruido=0.0015)[0]) == 6
+
+
+def test_un_ataque_descartado_no_tapa_la_nota_siguiente():
+    """Una nota cortada en seco hace click, y el click dispara un ataque que
+    la puerta cierra sin nota. Si ese ataque ocupara el refractario, la nota
+    que entra 50 ms despues no se contaria."""
+    x = np.random.default_rng(7).normal(0.0, 0.0012, int(4.8 * SR))
+    for i, midi in enumerate(CUERDAS_ESTANDAR):
+        cortada = pulsacion(midi_a_hz(midi), 1.0, semilla=8 + i)[:int(0.55 * SR)]
+        inicio = int((0.5 + 0.6 * i) * SR)
+        x[inicio:inicio + len(cortada)] += cortada
+
+    ataques, analizador = analizar(x.astype(np.float32))
+
+    assert analizador.descartados > 0
+    assert [a.nota.nombre for a in ataques] == \
+        [nombre_midi(m) for m in CUERDAS_ESTANDAR]
 
 
 def test_ataque_sin_pitch_claro_se_descarta_y_se_cuenta():

@@ -122,6 +122,55 @@ def test_rechaza_otro_acorde(ajeno):
     assert not resultado.acertado
 
 
+def con_relleno(fuertes, flojas, ausentes=()):
+    """Espectro como el del microfono de una laptop con guitarra real.
+
+    Casi todos los semitonos tienen algo de energia (ruido de las cuerdas,
+    eco de la habitacion, resonancias de la caja), asi que notas que nadie
+    toco quedan por encima del piso de presencia, aunque mucho mas bajas que
+    las tocadas. Y la nota mas grave casi no llega.
+    """
+    energias = np.full(NOTAS, 0.02)
+    for midi in fuertes:
+        energias[midi - MIDI_MINIMO] = 1.0
+    for midi in flojas:
+        energias[midi - MIDI_MINIMO] = 0.2
+    for midi in ausentes:
+        energias[midi - MIDI_MINIMO] = 0.02
+    return energias
+
+
+def test_un_em_no_pasa_por_am_aunque_el_relleno_complete_sus_notas():
+    """El error que aparecio con la guitarra real: pedido Am, tocado Em, y
+    se aceptaba.
+
+    Am pasaba la presencia entera, porque el relleno ponia A2, A3 y C4 por
+    encima del piso; y Em no le podia ganar, porque sin E2 le faltaba una
+    nota. Lo que decide ahora son las notas que los distinguen: el si y el
+    sol de Em suenan mucho mas que el la y el do de Am.
+    """
+    acordes = dict(ACORDES_ABIERTOS)
+    energias = con_relleno(fuertes=[47, 52, 55, 59, 64], flojas=[45, 57, 60],
+                           ausentes=[40])
+    assert notas_presentes(energias, AM) == (True,) * len(AM)
+    resultado = reconocer(energias, AM, nombre="Am", acordes=acordes)
+    assert not resultado.acertado
+    assert resultado.nombre_oido == "Em"
+    assert reconocer(energias, EM, nombre="Em", acordes=acordes).acertado
+
+
+@pytest.mark.parametrize("tocado", ["A", "Amaj7"])
+def test_un_acorde_que_contiene_a_otro_decide_por_la_nota_de_mas(tocado):
+    """Amaj7 es A con un sol sostenido. No hay nota de A que no este en Amaj7,
+    asi que lo que separa a uno del otro es si ese sol sostenido suena."""
+    acordes = {**ACORDES_ABIERTOS, "Amaj7": (45, 52, 56, 61, 64)}
+    energias = energias_de(acordes[tocado])
+    for pedido in ("A", "Amaj7"):
+        resultado = reconocer(energias, acordes[pedido], nombre=pedido,
+                              acordes=acordes)
+        assert resultado.acertado == (pedido == tocado), pedido
+
+
 def test_la_fraccion_minima_es_configurable():
     faltan_dos = [m for m in EM if m not in (40, 47)]
     energias = energias_de(faltan_dos)
@@ -156,7 +205,7 @@ def test_el_medidor_encuentra_una_nota_sola():
 def test_una_pista_de_acordes_tocada_entera_con_audio():
     """La prueba que importa: rasgueos sintetizados entrando por el motor
     real y saliendo calificados por el evaluador real."""
-    pista = cargar("pistas/03_acordes_basicos.json")
+    pista = cargar("pistas/ejercicios/03_acordes_basicos.json")
     muestras = int((pista.duracion + 1.0) * SR)
     x = np.zeros(muestras)
     for indice, evento in enumerate(pista.eventos):

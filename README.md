@@ -11,6 +11,12 @@ Estado: **fases 1 a 5 terminadas y la 6A** (generador procedural de
 escalas y progresiones). Queda la 6B, generar pistas con un modelo de IA,
 que necesita sumar una dependencia y una API key.
 
+En curso: pistas escritas por compases (`FORMATO.md`, `pista.py`,
+`canciones.json`). La entrega 1 juega el ejercicio Em-Am-B7 acorde por
+acorde, en un modo que espera a que suene bien; la entrega 2 suma el
+rasgueo, golpe por golpe. La pantalla de calibracion con ajustes (entrega 3)
+viene despues.
+
 ## Instalacion
 
 Ubuntu 23.04 y posteriores no dejan instalar con pip en el Python del
@@ -47,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 516 pruebas, ~12 s
+python3 -m pytest tests/ -q          # 724 pruebas, ~45 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -78,10 +84,66 @@ python3 detector_notas.py --detalle
 ```
 
 Agrega tres columnas: `dt` (hueco desde el ataque anterior), `flujo` y
-`umbral`, y el `margen` entre los dos. Un ataque real de guitarra dispara con
-margen de 6x a 30x; un margen cerca de 1x es un falso positivo al filo del
-umbral. Es la unica forma de distinguir "el detector dispara de mas" de
-"se toco de mas".
+`umbral`, y el `margen` entre los dos. Una nota que arranca desde el silencio
+dispara con varias veces el umbral; con una nota sola, un margen cerca de 1x
+es un falso positivo al filo del umbral. Es la unica forma de distinguir "el
+detector dispara de mas" de "se toco de mas".
+
+Debajo de cada ataque va la lectura de pitch de cada ventana, desde la que
+disparo hasta que el ataque se emite (~190 ms), y el nivel al principio y al
+final. Sirve para ver si la nota cambia mientras se mide:
+
+```
+   0.508  E4 (Mi4)      329.63     +0.0   1.00   0.0435       -      7.58      1.00     7.6x
+          Hz por ventana: 330 330 329 330 330 330 330 330 330 330 330 330 330 330 330 330 330   nivel 0.044 -> 0.029
+```
+
+Con rasgueos no vale esa regla: un golpe sobre un acorde que todavia suena
+queda cerca del umbral. El acorde que sigue sonando mueve el flujo todo el
+tiempo (sus armonicos baten entre si) y el umbral sube con el; el golpe
+nuevo, ademas, reparte su energia en los ~90 ms que tarda la mano en cruzar
+las cuerdas. Por eso el factor del umbral (`FACTOR` en `audio/onset.py`)
+bajo de 6.0 a 3.0. Medido con la guitarra real, 16 golpes abajo y 8 arriba
+en G a 60 pulsos por minuto:
+
+| factor | abajo | arriba | ataques de mas |
+|---|---|---|---|
+| 6.0 (antes) | 7/16 | 0/8 | 1 |
+| 3.0 (ahora) | 13/16 | 4/8 | 2 |
+| 2.5 | 13/16 | 4/8 | 3 |
+
+Bajarlo tiene un costo con las notas sueltas: el detector tambien ve el
+click de una nota que se corta en seco. Ese ataque se descarta porque no
+tiene nota, y desde este cambio ya no tapa a la nota que entra justo detras.
+
+Para repetir la medicion golpe a golpe:
+
+```bash
+python3 detector_notas.py --umbral 0.004 --rasgueo
+```
+
+La terminal marca el pulso: primero 8 golpes hacia abajo, despues 8 de
+abajo-arriba. Al final dice cuantos de cada tipo vio el detector con varios
+factores a la vez sobre el mismo audio. Con rasgueos sintetizados:
+
+```
+factor  abajo arriba dobles sueltos sin medir
+   3.0  16/16    3/8      0       0         0   <- el de hoy
+   6.0   3/16    0/8      0       0         0
+```
+
+`dobles` son ataques de mas pegados a otro (un golpe contado dos veces);
+`sueltos`, ataques de mas lejos de todo golpe pedido (un roce de la mano al
+volver, o ruido); `sin medir`, ataques que el detector vio pero que se
+cortaron antes de poder medir nota o acorde. Los golpes hacia arriba, mas
+suaves y de menos cuerdas, son los que todavia se pierden.
+
+El audio de la medicion queda en `medicion_rasgueo.wav` (fuera de git). Un
+ajuste nuevo del detector se prueba sobre esos mismos golpes, sin tocar:
+
+```bash
+python3 detector_notas.py --umbral 0.004 --rasgueo --repetir medicion_rasgueo.wav
+```
 
 Para comprobar que el microfono capta bien cada cuerda y para afinar:
 
@@ -101,8 +163,8 @@ Que conviene probar a mano:
 ## Como verificar la fase 2
 
 ```bash
-python3 mostrar_pista.py pistas/01_cuerdas_al_aire.json
-python3 mostrar_pista.py pistas/*.json        # revisar las tres
+python3 mostrar_pista.py pistas/ejercicios/01_cuerdas_al_aire.json
+python3 mostrar_pista.py pistas/ejercicios/*.json   # revisar todas
 ```
 
 Imprime la linea de tiempo de la pista: instante, pulso, duracion, notas y
@@ -121,9 +183,9 @@ funcionando, `--simular` toca una pista con detecciones inventadas y muestra
 como la calificaria, sin microfono:
 
 ```bash
-python3 mostrar_pista.py pistas/02_escala_do_mayor.json --simular todos
-python3 mostrar_pista.py pistas/01_cuerdas_al_aire.json --simular tarde
-python3 mostrar_pista.py pistas/02_escala_do_mayor.json --simular tarde \
+python3 mostrar_pista.py pistas/ejercicios/02_escala_do_mayor.json --simular todos
+python3 mostrar_pista.py pistas/ejercicios/01_cuerdas_al_aire.json --simular tarde
+python3 mostrar_pista.py pistas/ejercicios/02_escala_do_mayor.json --simular tarde \
     --tolerancia-ms 50          # apretar la ventana y ver que ya no pasa
 ```
 
@@ -141,7 +203,9 @@ que el retardo no inventa fallos cuando se toca bien.
 | Temporal | +-120 ms | Cuanto antes o despues del `t` esperado vale el golpe. |
 | Afinacion | +-35 cents | Cuanta desviacion se perdona. +-50 seria "cualquier cosa que redondee a la nota correcta". |
 
-Ambas configurables en `nucleo/evaluador.py` (`Tolerancias`) y desde la CLI.
+Ambas configurables en `nucleo/evaluador.py` (`Tolerancias`), desde la CLI
+y en la pantalla de ajustes del juego (A en el menu), que tambien separa la
+ventana temporal de los acordes (+-250 ms).
 35 cents es generoso a proposito: una guitarra acustica con las cuerdas algo
 bajas da desviaciones de 15 a 25 cents constantes, y con una ventana mas
 estrecha el juego marcaria fallo por la afinacion del instrumento en vez de
@@ -161,7 +225,7 @@ que el juego esta roto.
 ## Como verificar la fase 4
 
 ```bash
-python3 tocar.py                    # todas las pistas de pistas/
+python3 tocar.py                    # todas las pistas
 python3 tocar.py --umbral 0.004     # el valor que sugiera --calibrar
 python3 tocar.py --vista 2.0        # menos segundos en pantalla
 python3 tocar.py --desfase-acorde-ms 109   # compensar el barrido del rasgueo
@@ -169,9 +233,10 @@ python3 tocar.py --etiquetas notas  # nombres de nota en vez de cuerda/traste
 ```
 
 La pantalla de resultados informa el desfase de las notas sueltas y el de
-los rasgueos por separado, y si alguno es sistematico sugiere el comando que
-lo centra: `--desfase-ms` para las notas y `--desfase-acorde-ms` para los
-acordes. Van separados porque se midieron distintos con la guitarra real:
+los rasgueos por separado, y si alguno es sistematico sugiere el valor que
+lo centra; con D queda puesto en los ajustes (ver "ajustes y calibracion"
+mas abajo). Por linea de comandos son `--desfase-ms` para las notas y
+`--desfase-acorde-ms` para los acordes. Van separados porque se midieron distintos con la guitarra real:
 las notas sueltas salian 8-26 ms adelantadas y los rasgueos 109 ms. En un
 rasgueo el detector marca la primera cuerda del barrido, y si la intencion es
 que el golpe caiga en la caja, esa cuerda suena antes. Un desfase unico
@@ -190,8 +255,9 @@ Las notas de mas se desglosan por motivo: no sonaron claras (cuerda mal
 pisada, traste que zumba), desafinadas, acordes incompletos o fuera de lugar.
 Sin el desglose el numero no dice que corregir.
 
-Controles: en el menu, flechas para elegir y Enter para tocar; jugando, Esc
-vuelve al menu; en resultados, Enter va al menu y R repite.
+Controles: en el menu, flechas para elegir, Enter para tocar y M para
+cambiar de modo; jugando, Esc vuelve al menu; en resultados, Enter va al
+menu y R repite.
 
 La nota hay que tocarla cuando **llena la caja** de la linea de golpe. La caja
 mide lo mismo que una nota a proposito: con solo una linea no se sabia si el
@@ -232,7 +298,7 @@ un clic por los parlantes lo captaria el microfono y el detector lo contaria
 como notas.
 
 El render se prueba sin pantalla con el driver dummy de SDL, asi que
-`pytest` recorre las tres pistas completas dibujando cada cuadro.
+`pytest` recorre las pistas completas dibujando cada cuadro.
 
 ```json
 {
@@ -260,6 +326,198 @@ El render se prueba sin pantalla con el driver dummy de SDL, asi que
 - Rango valido de notas: D2 (MIDI 38) a D6 (MIDI 86), derivado de los limites
   del detector. Una nota fuera de ahi seria imposible de acertar.
 
+## Como verificar la entrega 1 de las pistas por compases
+
+```bash
+python3 pista.py --revisar pistas/          # valida con la libreria tal cual
+python3 mostrar_pista.py pistas/ejercicio-em-am-b7.json
+python3 tocar.py --umbral 0.004             # arranca en modo espera
+python3 tocar.py --espera-ms 5000           # cuanto espera cada acorde
+python3 tocar.py --espera-ms 0              # espera sin limite
+python3 tocar.py --modo ritmo               # la pista no se detiene
+python3 detector_notas.py --acordes Em,Am,B7 --segundos 12   # que acepta
+```
+
+Las pistas nuevas se escriben por compases (`FORMATO.md`) y las carga
+`pista.py`, que se usa como libreria sin modificarla. `nucleo/compases.py`
+las traduce al mismo modelo de pista que ya usaban el evaluador y el render:
+cada acorde pasa a ser un evento con su instante en segundos, sus notas y la
+**forma** que trae `canciones.json` (trastes, dedos y cejilla). Las pistas
+viejas, por eventos, se movieron a `pistas/ejercicios/` y siguen andando; el
+juego distingue el formato por la clave `secciones`.
+
+**Modo espera** (el de defecto): cuando un acorde llega a la linea, la pista
+se detiene y no sigue hasta que suena bien. Arriba aparece "Toca Em" y,
+si hay limite, cuantos segundos faltan para saltarlo; al vencer cuenta como
+fallo. Tocar un poco antes de que llegue vale con la ventana de siempre. En
+este modo no se califica el tiempo, asi que los resultados no muestran
+desfases ni sugieren corregirlos. **Modo ritmo**: el comportamiento de la
+fase 4. Se cambia con M en el menu o con `--modo`.
+
+El diagrama de la derecha sale de los datos y no de la digitacion calculada:
+dedos numerados, cejilla como barra, "capo en el N" si la pista lo tiene, y
+abajo el acorde que sigue.
+
+Como se decide si sono el acorde pedido: tienen que sonar al menos el 70 %
+de sus notas, y ningun otro acorde (los abiertos de siempre mas los de la
+pista) puede explicar lo que sono tanto o mejor. Contra cada uno se miran
+solo las notas que los distinguen: de Em contra Am, el si y el sol de Em
+contra el la y el do de Am. Es una regla **estricta** a proposito: a veces
+hace repetir un acorde bien tocado, pero casi nunca acepta uno equivocado.
+
+Se llego a ella midiendo con la guitarra real (`detector_notas.py --acordes`):
+con el microfono de la laptop casi todos los semitonos tienen algo de
+energia y la caja resuena en La2-La#2 y Sol#3-La3, asi que la regla anterior
+(por croma) aceptaba Em cuando se pedia Am. Con 43 rasgueos reales de Em, Am,
+B7, C, G y D, cada uno juzgado contra los seis:
+
+| | correctos aceptados | equivocados aceptados |
+|---|---|---|
+| regla anterior, por croma | 30 de 43 | 14 de 215 |
+| notas que distinguen | 29 de 43 | 1 de 215 |
+
+Con rasgueos sinteticos de los 61 temas de `canciones.json`, cada uno contra
+los acordes de su tema, acepta el 94.0 % de los correctos (antes 99.5 %) y
+rechaza el 99.81 % de los equivocados (antes 98.3 %). Lo que rechaza de los
+correctos son casi siempre acordes con septimas o novenas.
+
+Em sigue siendo el que mas cuesta con ese microfono (1 de 5 golpes
+aceptados): E2 no llega nunca y la nota que lo separa de B7 cae en una
+resonancia de la caja. Una calibracion que mida el color de la guitarra y
+lo descuente (entrega 3) lo mejoraria: con esos mismos golpes subiria a 32
+de 43 correctos sin mas equivocados.
+
+Con audio simulado, tocando un rasgueo por acorde, el ejercicio daba 21 de
+23 en modo ritmo: en los cambios rapidos el detector de ataques no veia el
+golpe nuevo con el acorde anterior aun sonando. Con el factor de onset que
+salio de la guitarra real (entrega 2) y el rasgueo completo da 23 de 23.
+
+Limitacion conocida con notas sueltas: con esta guitarra y el microfono de la
+laptop, la primera cuerda (E4) sale como A2. La traza de `--detalle` muestra
+~150 ms de `110 110 110 ...` antes de que aparezca `331`: cada pulsacion
+excita el aire de la caja, que resuena a ~110.8 Hz, y E4 mezclado con eso
+repite cada 1/110 s. Quitarle a YIN lo que suena por debajo de 200 Hz lo
+arreglaba con audio simulado, pero con la guitarra real E2 paso a leerse B3,
+A2 como A3 y D3 como D4 (un armonico en vez de la nota), asi que se
+descarto. Tampoco sirve filtrar solo los 110 Hz: es la misma frecuencia que
+la quinta cuerda al aire.
+
+## Como verificar la entrega 2: el rasgueo
+
+```bash
+python3 mostrar_pista.py pistas/ejercicio-em-am-b7.json        # 65 golpes mas
+python3 mostrar_pista.py pistas/ejercicio-em-am-b7.json --simular todos
+python3 tocar.py --umbral 0.004             # modo espera, M cambia a ritmo
+python3 -m pytest tests/test_rasgueo_tocado.py -v
+```
+
+Ahora la pista trae el rasgueo de `FORMATO.md` golpe por golpe. En el
+ejercicio son 84 golpes: 19 verifican un acorde y los otros 65 se juzgan
+solo por el tiempo.
+
+**El acorde se verifica en su primer golpe hacia abajo**, que tiene que
+sonar al acorde pedido. Un golpe hacia arriba toca solo las cuerdas
+agudas: en Em son 4 de 6 notas, menos del 70 % que pide el reconocedor, y
+con el primer golpe a secas los Em de los cambios rapidos (que empiezan con
+un golpe arriba despues de la pausa del tiempo 3) fallaban aunque se
+tocaran bien. Ese golpe arriba sigue contando, por el tiempo.
+
+**Los demas golpes cuentan por el tiempo y de forma suave**: el resultado
+dice "Golpes a tiempo 50 de 65", pero uno perdido no es un fallo, no corta
+la racha y no muestra cartel; en pantalla la flecha queda verde o roja
+apagada. La ventana de cada golpe llega hasta la mitad del camino al golpe
+vecino (a 80 bpm, +-190 ms), asi un golpe tocado no cuenta por dos y
+rasguear en una pausa del patron (`-`) o en un compas de silencio cuenta
+como "rasgueo de mas". `X` y `Dx` tambien se juzgan solo por el tiempo.
+
+**En pantalla**, a la izquierda del highway baja una columna de flechas
+hasta su propia caja: abajo, arriba, mas grandes las acentuadas (`>`) y una
+x las apagadas. Las rayitas marcan cada pulso, asi que un pulso sin flecha
+es una pausa del patron.
+
+**Modo espera**: con rasgueo se detiene solo en los acordes; los demas
+golpes pasan y se califican por el tiempo. Al aceptar el acorde, la pista
+sigue desde el instante del golpe y no desde que llego la deteccion (unos
+200 ms despues): si no, todos los golpes de detras quedarian adelantados
+para quien sigue el ritmo. Por eso, al aceptar, la pista da un saltito.
+
+`tests/test_rasgueo_tocado.py` toca el ejercicio entero con audio
+sintetizado en los dos modos: 23 de 23, los 23 golpes abajo a tiempo y los
+de arriba alrededor de la mitad.
+
+**Pistas de practica de rasgueo.** Cuatro pistas cortas (31 s, 70 bpm) que
+suben de a un paso, para practicar el patron antes del ejercicio. Salen en
+el menu despues de los ejercicios:
+
+| Pista | Acordes | Patron por compas |
+|---|---|---|
+| `rasgueo-1-abajo.json` | Em, Am | `D D D D`, uno por pulso |
+| `rasgueo-2-abajo-arriba.json` | C, G | `D U D U D U D U` |
+| `rasgueo-3-con-pausas.json` | G, D, Em, C | `D - D U - U D U`, el clasico |
+| `rasgueo-4-acentos.json` | Am, C, G, Em | `D> U D U D> U D U` |
+
+La misma prueba toca cada una entera en los dos modos con audio
+sintetizado: todos los acordes aciertan.
+
+Limitacion conocida: los golpes arriba. Cuatro cuerdas que se vuelven a
+pulsar mientras suenan casi no cambian el espectro, y el detector de
+ataques ve mas o menos la mitad (20 de 42 en la prueba sintetica; con la
+guitarra real, `--rasgueo` midio 4 de 8 con el factor 3.0). Como el golpe
+perdido es suave, no traba la pista, pero el numero de "golpes a tiempo"
+va a quedar por debajo de lo que de verdad se toco. Afinar el detector para
+eso se puede probar contra `medicion_rasgueo.wav` con
+`detector_notas.py --repetir`.
+
+## Como verificar los ajustes y la calibracion
+
+```bash
+python3 tocar.py                  # A en el menu: ajustes; C: calibracion
+cat ajustes.json                  # aparece al cambiar el primer ajuste
+python3 -m pytest tests/test_ajustes.py tests/test_escucha.py \
+    tests/test_aplicacion.py -v
+```
+
+**Ajustes (A en el menu).** Siete valores que antes solo se cambiaban por
+linea de comandos: espera por acorde (0 = sin limite), tolerancia de
+afinacion, tolerancia de tiempo de notas y de acordes, puerta de ruido del
+microfono y los dos desfases. Arriba y abajo eligen, izquierda y derecha
+cambian, y abajo se explica cada uno con su valor por defecto. Valen desde
+ya: la puerta de ruido le llega al analizador en el mismo cuadro.
+
+Se guardan solos en `ajustes.json`, en la carpeta desde donde se corre el
+juego, y no van al repositorio porque dependen del microfono y de quien
+toca. El archivo se puede corregir a mano; si tiene algo raro, el juego
+avisa en la terminal y usa el valor por defecto para eso. Las opciones de
+`tocar.py` (`--umbral`, `--espera-ms`, `--tolerancia-ms`,
+`--tolerancia-cents`, `--desfase-ms`, `--desfase-acorde-ms`) van por encima
+de lo guardado para esa vez; si despues se cambia algo en la pantalla, se
+guarda lo que se ve, opciones incluidas. `--ajustes otro.json` usa otro
+archivo.
+
+**Calibracion (C en el menu).** Muestra lo que el microfono escucha:
+
+- el nivel de entrada en vivo con la puerta de ruido marcada en ambar: en
+  silencio la barra tiene que quedar a la izquierda de la marca, y al tocar
+  pasarla de largo;
+- la nota que suena, como un afinador, con su desvio en cents;
+- las seis cuerdas al aire con la ultima lectura de cada una: verde si esta
+  afinada (5 cents), ambar si alcanza para el juego (la tolerancia de
+  afinacion) y rojo si no. Si al tocar la 1a se enciende otra, el detector
+  la esta confundiendo;
+- el ultimo golpe: la nota, o el acorde al que se parecio el rasgueo y que
+  cuerdas no se oyeron ("suenan 5 de 6, falta 6a (E2)").
+
+S mide la sala igual que `detector_notas.py --calibrar`: 3 s de silencio y
+5 s tocando cuerdas al aire, con un segundo de preparacion antes de cada
+etapa para que no cuente el clic de la tecla. Sugiere una puerta y dice
+cuanto se separa la guitarra del ruido; la puerta se cambia recien con
+Enter, nunca sola.
+
+Para probarlo con la guitarra: abrir la calibracion, tocar cada cuerda al
+aire y ver que se encienda la que corresponde; despues S, medir, y Enter si
+la sugerencia tiene sentido. En los ajustes tiene que aparecer la nueva
+puerta.
+
 ## Estructura
 
 ```
@@ -272,29 +530,40 @@ audio/
   calibracion.py medida de umbrales contra el microfono real
   croma.py       energia por semitono, la entrada del detector de acordes
 nucleo/
-  acordes.py     reconocimiento de acordes: presencia por nota y croma
+  acordes.py     reconocimiento de acordes: presencia y notas que lo distinguen
   generador.py   escalas y progresiones generadas
   pista.py       modelo de pista: carga, validacion y ritmo
+  compases.py    carga de las pistas por compases al modelo de pista
   evaluador.py   decide acierto, fallo o nota de mas
   puntaje.py     puntos de un acierto segun la racha
   simulacion.py  toca una pista con detecciones inventadas, para probar
 juego/
-  sesion.py      maquina de estados menu / jugando / resultados (pura)
+  sesion.py      maquina de estados menu / ajustes / calibracion / jugando /
+                 resultados (pura)
+  ajustes.py     los ajustes de la pantalla y su archivo (pura)
+  escucha.py     lo que muestra la calibracion: nivel, afinador, cuerdas (pura)
   geometria.py   en que carril y a que altura va cada nota (pura)
   render.py      dibujo con pygame
   aplicacion.py  bucle principal: audio, sesion y render
 pistas/
-  01_cuerdas_al_aire.json      seis cuerdas al aire, una cada 2.5 s
-  02_escala_do_mayor.json      escala de Do mayor, una nota por segundo
-  03_acordes_basicos.json      solo acordes, 7 s entre cambio y cambio
-  04_acordes_y_melodia.json    Em Am C G con melodia entre medio
+  ejercicio-em-am-b7.json      por compases (FORMATO.md)
+  rasgueo-*.json               cuatro pistas cortas para practicar el rasgueo
+  ejercicios/
+    01_cuerdas_al_aire.json    seis cuerdas al aire, una cada 2.5 s
+    02_escala_do_mayor.json    escala de Do mayor, una nota por segundo
+    03_acordes_basicos.json    solo acordes, 7 s entre cambio y cambio
+    04_acordes_y_melodia.json  Em Am C G con melodia entre medio
   generadas/                   las que escribe generar_pista.py
 tests/
   sintesis.py    generador de pulsaciones de guitarra para las pruebas
-detector_notas.py  CLI de diagnostico (ataques, afinador, calibrar)
+detector_notas.py  CLI de diagnostico (ataques, afinador, calibrar,
+                   acordes, rasgueo)
 mostrar_pista.py   CLI que imprime la linea de tiempo de una pista
 tocar.py           el juego
 generar_pista.py   CLI que genera escalas y progresiones
+pista.py           libreria del formato por compases (no se modifica)
+canciones.json     base de acordes con su forma (no se modifica)
+FORMATO.md         como se escribe una pista por compases
 ```
 
 `sounddevice` se importa solo en `audio/captura.py` y `pygame` solo en
@@ -319,8 +588,8 @@ constructor:
 
 | Parametro | Defecto | Que hace |
 |---|---|---|
-| `umbral_ruido` | 0.003 | Puerta de ruido RMS. Bajar si el micro entrega poco nivel. |
-| `factor` (onset) | 6.0 | Cuantas veces la mediana reciente del flujo hay que superar. Bajar si pierde pulsaciones suaves, subir si dispara de mas. |
+| `umbral_ruido` | 0.003 | Puerta de ruido RMS. Bajar si el micro entrega poco nivel. En el juego se cambia en los ajustes y la calibracion la sugiere. |
+| `factor` (onset) | 3.0 | Cuantas veces la mediana reciente del flujo hay que superar. Bajar si pierde pulsaciones suaves, subir si dispara de mas. |
 | `refractario_s` | 0.08 | Minimo entre dos ataques. Subir si un golpe cuenta doble. |
 | `retardo_onset_s` | 0.014 | Correccion del timestamp. Recalibrar contra un metronomo en la fase 4. |
 | `saltos_espera` / `saltos_pitch` | 3 / 3 | Cuanto esperar y cuantas lecturas promediar. Bajar da feedback mas rapido y pitch menos estable. |

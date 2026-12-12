@@ -28,18 +28,30 @@ con timestamp dentro de ella. El margen se calcula desde las constantes del
 analizador para que no puedan quedar desincronizados. La asimetria es
 deliberada: cerrar tarde solo retrasa el aviso de fallo, cerrar temprano
 inventa fallos, y eso ultimo es mucho peor.
+
+Golpes de rasgueo
+-----------------
+En una pista con rasgueo cada acorde se juzga en su primer golpe hacia
+abajo, por lo que suena. Los demas golpes se juzgan solo por el tiempo, y de forma suave:
+uno perdido figura en el resumen, pero no es un fallo ni corta la racha. En
+un rasgueo seguido el detector no alcanza a medir cada golpe tan bien como
+un ataque aislado, y castigar eso como un acorde perdido seria injusto.
 """
 
+import bisect
 from dataclasses import dataclass
 
 from audio.analizador import (RETARDO_ONSET_S, SALTO, SALTOS_ACORDE,
                               SALTOS_VIDA, SR)
 from audio.notas import cents_entre, midi_a_hz
-from nucleo.acordes import reconocer
+from nucleo.acordes import ACORDES_ABIERTOS, reconocer
 
 ACIERTO = "acierto"
 FALLO = "fallo"
 EXTRA = "extra"
+# Lo que le pasa a un golpe de rasgueo, que se juzga aparte (ver arriba).
+GOLPE_A_TIEMPO = "golpe_a_tiempo"
+GOLPE_PERDIDO = "golpe_perdido"
 
 # Por que una deteccion no acerto nada. Distinguirlos importa: "sono algo que
 # no se pedia" y "sono lo que se pedia pero desafinado" se corrigen de formas
@@ -60,6 +72,11 @@ TOLERANCIA_TEMPORAL_S = 0.12
 TOLERANCIA_TEMPORAL_ACORDE_S = 0.25
 TOLERANCIA_CENTS = 35.0
 
+# Cuanto espera el modo espera a que suene un evento antes de darlo por
+# fallado y seguir. Sin limite, un acorde que el microfono no llega a
+# reconocer dejaria la pista detenida para siempre.
+ESPERA_S = 10.0
+
 # Peor caso de retraso entre el golpe y la emision del ataque. El ataque se
 # emite recien cuando la ventana armonica esta llena, porque hasta entonces no
 # se puede saber si fue una nota o un rasgueo.
@@ -73,9 +90,13 @@ class Tolerancias:
     temporal_acorde_s: float = TOLERANCIA_TEMPORAL_ACORDE_S
 
     def ventana(self, evento):
-        """Ventana temporal que le corresponde a un evento."""
-        return (self.temporal_acorde_s if evento.tipo == "acorde"
-                else self.temporal_s)
+        """Ventana temporal que le corresponde a un evento.
+
+        A un golpe de rasgueo le toca la de los acordes como maximo: en un
+        rasgueo seguido se achica (ver _ventanas_de).
+        """
+        return (self.temporal_s if evento.tipo == "nota"
+                else self.temporal_acorde_s)
 
 
 @dataclass(frozen=True)
@@ -99,7 +120,8 @@ class Compensacion:
     acorde_s: float = 0.0
 
     def para(self, evento):
-        return self.acorde_s if evento.tipo == "acorde" else self.nota_s
+        # Un golpe de rasgueo es un rasgueo aunque no se juzgue su altura.
+        return self.nota_s if evento.tipo == "nota" else self.acorde_s
 
 
 @dataclass(frozen=True)
@@ -121,7 +143,7 @@ class Deteccion:
 
 @dataclass(frozen=True)
 class Resultado:
-    tipo: str                  # ACIERTO, FALLO o EXTRA
+    tipo: str                  # ACIERTO, FALLO, EXTRA o los de golpes
     indice: int = None         # evento de la pista
     deteccion: Deteccion = None
     error_s: float = None      # deteccion.t - evento.t; positivo = tarde
@@ -138,7 +160,7 @@ class Resultado:
 
 @dataclass(frozen=True)
 class Resumen:
-    total: int                     # eventos que tiene la pista
+    total: int                     # acordes y notas que tiene la pista
     aciertos: int
     fallos: int
     extras: int
@@ -153,6 +175,9 @@ class Resumen:
     error_temporal_notas_s: float = 0.0
     error_temporal_acordes_s: float = 0.0
     extras_por_motivo: dict = None
+    # Aparte del total: un golpe perdido no es un fallo (ver arriba).
+    golpes_total: int = 0
+    golpes_a_tiempo: int = 0
 
 
 class Evaluador:
@@ -171,6 +196,15 @@ class Evaluador:
         self.compensacion = compensacion or Compensacion()
 
         self._pendientes = list(range(len(pista.eventos)))
+        self._ventanas = _ventanas_de(pista.eventos, self.tolerancias)
+        # Contra que acordes se compara lo que suena: los abiertos basicos y
+        # los de la pista, con la posicion de la pista si comparten nombre.
+        # Ver nucleo/acordes.py: comparar contra todos los conocidos rechaza
+        # acordes bien tocados.
+        self._acordes = dict(ACORDES_ABIERTOS)
+        self._acordes.update((evento.nombre, evento.notas)
+                             for evento in pista.eventos
+                             if evento.tipo == "acorde")
         self._aciertos = 0
         self._fallos = 0
         self._extras = 0
@@ -181,6 +215,7 @@ class Evaluador:
         self._errores_s_acordes = []
         self._errores_cents = []
         self._extras_por_motivo = {}
+        self._golpes_a_tiempo = 0
 
     # ------------------------------------------------------------------ API
 
@@ -201,8 +236,10 @@ class Evaluador:
 
     @property
     def resumen(self):
+        golpes = sum(1 for evento in self.pista.eventos
+                     if evento.tipo == "golpe")
         return Resumen(
-            total=len(self.pista.eventos),
+            total=len(self.pista.eventos) - golpes,
             aciertos=self._aciertos,
             fallos=self._fallos,
             extras=self._extras,
@@ -215,6 +252,8 @@ class Evaluador:
             error_temporal_notas_s=_promedio(self._errores_s_notas),
             error_temporal_acordes_s=_promedio(self._errores_s_acordes),
             extras_por_motivo=dict(self._extras_por_motivo),
+            golpes_total=golpes,
+            golpes_a_tiempo=self._golpes_a_tiempo,
         )
 
     def eventos_pendientes(self):
@@ -231,6 +270,10 @@ class Evaluador:
                         for midi in evento.midis]
         return min(desviaciones, key=abs)
 
+    def _juzgar_acorde(self, deteccion, evento):
+        return reconocer(deteccion.energias, evento.midis,
+                         nombre=evento.nombre, acordes=self._acordes)
+
     def _juzgar_nota(self, deteccion, evento):
         """(acepta, desviacion) para un evento de nota suelta."""
         desviacion = self._desviacion(deteccion, evento)
@@ -242,19 +285,25 @@ class Evaluador:
         """Instante de la deteccion ya compensado para ese tipo de evento."""
         return deteccion.t + self.compensacion.para(evento)
 
+    def _en_ventana(self, deteccion, indice):
+        evento = self.pista.eventos[indice]
+        return (abs(self._t(deteccion, evento) - evento.t)
+                <= self._ventanas[indice])
+
     def _emparejar(self, deteccion):
         cercano = None         # nota que fallo solo por afinacion
         acorde_fallado = None  # acorde que estaba ahi pero no sono completo
         sin_altura = None      # nota pedida justo donde sono algo sin altura
         for indice in self._pendientes:
             evento = self.pista.eventos[indice]
-            if abs(self._t(deteccion, evento) - evento.t) > \
-                    self.tolerancias.ventana(evento):
+            # Los golpes van despues: lo que se juzga por como suena tiene
+            # prioridad sobre lo que se juzga solo por el tiempo.
+            if evento.tipo == "golpe" or not self._en_ventana(deteccion,
+                                                              indice):
                 continue
 
             if evento.tipo == "acorde":
-                reconocimiento = reconocer(deteccion.energias, evento.midis,
-                                           nombre=evento.nombre)
+                reconocimiento = self._juzgar_acorde(deteccion, evento)
                 if reconocimiento.acertado:
                     # Los pendientes estan en orden temporal, asi que el
                     # primero que encaja es el mas antiguo.
@@ -276,12 +325,36 @@ class Evaluador:
                 return self._acertar(indice, deteccion, desviacion)
             if cercano is None or abs(desviacion) < abs(cercano[1]):
                 cercano = (indice, desviacion)
+        golpe = self._golpe_para(deteccion)
+        if golpe is not None:
+            return self._golpe_a_tiempo(golpe, deteccion)
         return self._extra(deteccion, cercano, acorde_fallado, sin_altura)
 
-    def _acertar(self, indice, deteccion, desviacion, reconocimiento=None):
+    def _golpe_para(self, deteccion):
+        """El golpe pendiente en cuya ventana cae la deteccion, o None.
+
+        Las ventanas de los golpes no se pisan entre si (ver ventanas), asi
+        que a lo sumo hay uno.
+        """
+        for indice in self._pendientes:
+            if (self.pista.eventos[indice].tipo == "golpe"
+                    and self._en_ventana(deteccion, indice)):
+                return indice
+        return None
+
+    def _golpe_a_tiempo(self, indice, deteccion):
+        self._pendientes.remove(indice)
+        self._golpes_a_tiempo += 1
+        evento = self.pista.eventos[indice]
+        return Resultado(tipo=GOLPE_A_TIEMPO, indice=indice, deteccion=deteccion,
+                         error_s=self._t(deteccion, evento) - evento.t)
+
+    def _acertar(self, indice, deteccion, desviacion, reconocimiento=None,
+                 error_s=None):
         self._pendientes.remove(indice)
         evento = self.pista.eventos[indice]
-        error_s = self._t(deteccion, evento) - evento.t
+        if error_s is None:
+            error_s = self._t(deteccion, evento) - evento.t
         self._aciertos += 1
         self._racha += 1
         self._racha_maxima = max(self._racha_maxima, self._racha)
@@ -335,22 +408,140 @@ class Evaluador:
                              motivo=SIN_ALTURA)
         return Resultado(tipo=EXTRA, deteccion=deteccion, motivo=SIN_EVENTO)
 
-    def _cerrar_vencidas(self, t_actual):
+    def _cerrar_vencidas(self, t_actual, solo_golpes=False):
         resultados = []
         for indice in list(self._pendientes):
             evento = self.pista.eventos[indice]
+            if solo_golpes and evento.tipo != "golpe":
+                continue
             # Con compensacion negativa (quien toca se atrasa) una deteccion
             # puede caer dentro de la ventana despues de compensada pero
             # llegar despues de lo que el retardo del motor solo cubre: hay
             # que esperarla tambien.
             espera = self.retardo_motor_s + max(0.0, -self.compensacion.para(evento))
-            if t_actual - espera <= evento.t + self.tolerancias.ventana(evento):
+            if t_actual - espera <= evento.t + self._ventanas[indice]:
                 continue
-            self._pendientes.remove(indice)
-            self._fallos += 1
-            self._racha = 0
-            resultados.append(Resultado(tipo=FALLO, indice=indice))
+            resultados.append(self._fallar(indice))
         return resultados
+
+    def _fallar(self, indice):
+        self._pendientes.remove(indice)
+        if self.pista.eventos[indice].tipo == "golpe":
+            return Resultado(tipo=GOLPE_PERDIDO, indice=indice)
+        self._fallos += 1
+        self._racha = 0
+        return Resultado(tipo=FALLO, indice=indice)
+
+
+class EvaluadorEspera(Evaluador):
+    """Modo espera: la pista se detiene en cada evento hasta que suene bien.
+
+    Sirve para aprender las posiciones y los cambios sin la presion del
+    ritmo. Por eso no se califica el tiempo: un acierto cuenta igual llegue
+    cuando llegue, y los promedios de tiempo quedan en cero.
+
+    El reloj lo lleva la sesion; este evaluador le dice donde frenar
+    (`t_detencion`) y ella le cuenta cuanto lleva esperando. Se juzga solo
+    el primer acorde o nota pendiente: lo que suene mientras se lo espera es
+    un intento, y si no es lo pedido cuenta como de mas, con su motivo, sin
+    resolver el evento. Antes de llegar, vale tocarlo dentro de la misma
+    ventana que en el modo ritmo.
+
+    Los golpes de rasgueo no detienen la pista: pasan y se juzgan por el
+    tiempo como en el modo ritmo. Frenar en cada uno haria imposible llevar
+    el ritmo, que es lo que se practica con ellos.
+    """
+
+    def __init__(self, pista, tolerancias=None, espera_s=ESPERA_S):
+        super().__init__(pista, tolerancias=tolerancias)
+        self.espera_s = espera_s    # 0 o None: espera sin limite
+
+    @property
+    def indice_detencion(self):
+        """El acorde o nota donde se va a detener la pista, o None."""
+        return next((indice for indice in self._pendientes
+                     if self.pista.eventos[indice].tipo != "golpe"), None)
+
+    @property
+    def t_detencion(self):
+        """Instante de pista donde el reloj se queda quieto, o None si no hay."""
+        indice = self.indice_detencion
+        return None if indice is None else self.pista.eventos[indice].t
+
+    def avanzar(self, t_actual, detecciones=(), esperado_s=0.0):
+        """`esperado_s` es cuanto lleva la pista detenida en el evento actual."""
+        resultados = [self._intento(deteccion, t_actual)
+                      for deteccion in sorted(detecciones, key=lambda d: d.t)]
+        resultados.extend(self._cerrar_vencidas(t_actual, solo_golpes=True))
+        indice = self.indice_detencion
+        if (indice is not None and self.espera_s
+                and t_actual >= self.pista.eventos[indice].t
+                and esperado_s >= self.espera_s):
+            resultados.append(self._fallar(indice))
+        return tuple(resultados)
+
+    def _intento(self, deteccion, t_actual):
+        motivo = {}
+        indice = self.indice_detencion
+        if indice is not None:
+            evento = self.pista.eventos[indice]
+            # Mientras se espera no se mira el timestamp: con la pista
+            # detenida, lo que llega se toco esperando este evento. Salvo un
+            # golpe de antes de la detencion que el motor entrega tarde: no
+            # suena al acorde pedido y se lo reconoce despues por su tiempo.
+            esperando = t_actual >= evento.t
+            if esperando or (abs(deteccion.t - evento.t)
+                             <= self._ventanas[indice]):
+                aceptado, motivo = self._juzgar_detencion(deteccion, indice)
+                if aceptado is not None:
+                    return aceptado
+        golpe = self._golpe_para(deteccion)
+        if golpe is not None:
+            return self._golpe_a_tiempo(golpe, deteccion)
+        return self._extra(deteccion, **motivo)
+
+    def _juzgar_detencion(self, deteccion, indice):
+        """(acierto o None, motivo del extra si no se acepto)."""
+        evento = self.pista.eventos[indice]
+        if evento.tipo == "acorde":
+            reconocimiento = self._juzgar_acorde(deteccion, evento)
+            if reconocimiento.acertado:
+                return self._acertar(indice, deteccion, 0.0, reconocimiento,
+                                     error_s=0.0), {}
+            return None, {"acorde_fallado": (indice, reconocimiento)}
+        acepta, desviacion = self._juzgar_nota(deteccion, evento)
+        if desviacion is None:
+            return None, {"sin_altura": indice}
+        if acepta:
+            return self._acertar(indice, deteccion, desviacion,
+                                 error_s=0.0), {}
+        return None, {"cercano": (indice, desviacion)}
+
+
+def _ventanas_de(eventos, tolerancias):
+    """Ventana temporal de cada evento, en el orden de la pista.
+
+    La de un golpe de rasgueo llega como mucho a la mitad del camino hasta
+    el golpe vecino: sin altura que los distinga, es lo que impide que un
+    mismo golpe tocado cuente por dos, y que rasguear en una pausa del
+    rasgueo pase por un golpe pedido. Los acordes que se tocan en un golpe
+    cuentan como vecinos.
+    """
+    rasgueados = sorted(evento.t for evento in eventos
+                        if evento.tipo == "golpe"
+                        or (evento.tipo == "acorde" and evento.golpe is not None))
+    resultado = []
+    for evento in eventos:
+        ventana = tolerancias.ventana(evento)
+        if evento.tipo == "golpe":
+            propio = bisect.bisect_left(rasgueados, evento.t)
+            huecos = [abs(rasgueados[vecino] - evento.t)
+                      for vecino in (propio - 1, propio + 1)
+                      if 0 <= vecino < len(rasgueados)]
+            if huecos:
+                ventana = min(ventana, min(huecos) / 2)
+        resultado.append(ventana)
+    return resultado
 
 
 def _promedio(valores):

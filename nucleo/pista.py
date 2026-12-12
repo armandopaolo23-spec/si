@@ -28,6 +28,9 @@ MIDI_MAXIMO = math.floor(hz_a_midi(FMAX))
 
 TIPOS = ("nota", "acorde")
 
+# Golpes de rasgueo que no dejan sonar las cuerdas: no hay altura que medir.
+GOLPES_APAGADOS = frozenset({"X", "Dx"})
+
 # Ritmo para principiantes. No son errores de formato sino de pedagogia: una
 # pista mas rapida es valida, pero cuesta seguirla cuando se empieza. Un
 # acorde no se lee, se arma: la mano tiene que soltar la posicion anterior,
@@ -75,13 +78,47 @@ class EventoNota:
 
 
 @dataclass(frozen=True)
+class Cejilla:
+    """Un dedo que pisa varias cuerdas en el mismo traste."""
+
+    traste: int
+    desde: int          # cuerda mas aguda que cubre (1 = Mi agudo)
+    hasta: int          # cuerda mas grave que cubre
+    dedo: int = None
+
+
+@dataclass(frozen=True)
+class Forma:
+    """Como se arma un acorde con la mano, tal como lo trae canciones.json.
+
+    trastes y dedos van de la 6a a la 1a cuerda, el mismo orden que el
+    diagrama. Los trastes se cuentan desde el capo y None es una cuerda que
+    no se toca; en dedos, None es una cuerda al aire o cubierta por la
+    cejilla.
+    """
+
+    trastes: tuple
+    dedos: tuple
+    cejillas: tuple = ()
+
+
+@dataclass(frozen=True)
 class EventoAcorde:
-    """Un acorde. notas son los pitches que suenan, ya ordenados y sin repetir."""
+    """Un acorde. notas son los pitches que suenan, ya ordenados y sin repetir.
+
+    `forma` es la posicion que trae la pista, si la trae. Sin ella el juego
+    calcula una digitacion a partir de las notas.
+
+    `golpe` es el golpe de rasgueo en el que se verifica el acorde, en una
+    pista con rasgueo: su primer golpe hacia abajo (ver nucleo/compases.py).
+    """
 
     t: float
     dur: float
     nombre: str
     notas: tuple
+    forma: Forma = None
+    golpe: str = None
 
     @property
     def tipo(self):
@@ -97,11 +134,40 @@ class EventoAcorde:
 
 
 @dataclass(frozen=True)
+class EventoGolpe:
+    """Un golpe de rasgueo que se juzga solo por el tiempo.
+
+    `golpe` es el codigo de FORMATO.md: D abajo, U arriba, con > si va
+    acentuado; Dx abajo apagado y X apagado. El golpe en que se verifica
+    cada acorde no es un EventoGolpe: va dentro del EventoAcorde, porque es
+    el que tiene que sonar al acorde correcto.
+    """
+
+    t: float
+    golpe: str
+
+    @property
+    def tipo(self):
+        return "golpe"
+
+    @property
+    def dur(self):
+        return 0.0
+
+    @property
+    def fin(self):
+        return self.t
+
+
+@dataclass(frozen=True)
 class Pista:
     titulo: str
     bpm: float
     afinacion: tuple = field(default=CUERDAS_ESTANDAR)
     eventos: tuple = field(default=())
+    # Traste donde va el capo. Las notas de los eventos ya lo incluyen; lo
+    # que se cuenta desde el capo son los trastes que se muestran.
+    capo: int = 0
 
     @property
     def duracion(self):
@@ -313,19 +379,23 @@ def desde_dict(datos, origen=None):
                  eventos=tuple(eventos))
 
 
-def cargar(ruta):
-    """Lee y valida una pista desde un archivo .json."""
+def leer_json(ruta):
+    """Lee un .json de pista; los errores salen como PistaInvalida."""
     try:
         texto = open(ruta, encoding="utf-8").read()
     except OSError as error:
         raise PistaInvalida([f"no se pudo leer el archivo: {error}"], str(ruta))
     try:
-        datos = json.loads(texto)
+        return json.loads(texto)
     except json.JSONDecodeError as error:
         raise PistaInvalida(
             [f"el JSON esta mal formado en la linea {error.lineno}, "
              f"columna {error.colno}: {error.msg}"], str(ruta))
-    return desde_dict(datos, origen=str(ruta))
+
+
+def cargar(ruta):
+    """Lee y valida una pista desde un archivo .json."""
+    return desde_dict(leer_json(ruta), origen=str(ruta))
 
 
 def advertencias_de_ritmo(pista, entrada_s):

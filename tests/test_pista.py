@@ -269,7 +269,7 @@ def test_archivo_que_no_existe():
     assert any("no se pudo leer" in e for e in excepcion.value.errores)
 
 
-@pytest.mark.parametrize("ruta", sorted(glob.glob("pistas/*.json")))
+@pytest.mark.parametrize("ruta", sorted(glob.glob("pistas/ejercicios/*.json")))
 def test_las_pistas_de_ejemplo_son_validas(ruta):
     pista = cargar(ruta)
     assert pista.eventos
@@ -277,7 +277,7 @@ def test_las_pistas_de_ejemplo_son_validas(ruta):
 
 
 def test_las_pistas_de_ejemplo_van_en_dificultad_creciente():
-    rutas = sorted(glob.glob("pistas/*.json"))
+    rutas = sorted(glob.glob("pistas/ejercicios/*.json"))
     assert len(rutas) == 4
     pistas = [cargar(ruta) for ruta in rutas]
     con_acordes = [any(e.tipo == "acorde" for e in p.eventos) for p in pistas]
@@ -287,7 +287,7 @@ def test_las_pistas_de_ejemplo_van_en_dificultad_creciente():
     assert any(e.tipo == "nota" for e in pistas[3].eventos)
 
 
-@pytest.mark.parametrize("ruta", sorted(glob.glob("pistas/*.json")))
+@pytest.mark.parametrize("ruta", sorted(glob.glob("pistas/ejercicios/*.json")))
 def test_las_pistas_de_ejemplo_respetan_el_ritmo_para_principiantes(ruta):
     """Son ejercicios para empezar: ninguna puede correr.
 
