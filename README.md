@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 626 pruebas, ~25 s
+python3 -m pytest tests/ -q          # 655 pruebas, ~40 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -442,6 +442,20 @@ para quien sigue el ritmo. Por eso, al aceptar, la pista da un saltito.
 sintetizado en los dos modos: 23 de 23, los 23 golpes abajo a tiempo y los
 de arriba alrededor de la mitad.
 
+**Pistas de practica de rasgueo.** Cuatro pistas cortas (31 s, 70 bpm) que
+suben de a un paso, para practicar el patron antes del ejercicio. Salen en
+el menu despues de los ejercicios:
+
+| Pista | Acordes | Patron por compas |
+|---|---|---|
+| `rasgueo-1-abajo.json` | Em, Am | `D D D D`, uno por pulso |
+| `rasgueo-2-abajo-arriba.json` | C, G | `D U D U D U D U` |
+| `rasgueo-3-con-pausas.json` | G, D, Em, C | `D - D U - U D U`, el clasico |
+| `rasgueo-4-acentos.json` | Am, C, G, Em | `D> U D U D> U D U` |
+
+La misma prueba toca cada una entera en los dos modos con audio
+sintetizado: todos los acordes aciertan.
+
 Limitacion conocida: los golpes arriba. Cuatro cuerdas que se vuelven a
 pulsar mientras suenan casi no cambian el espectro, y el detector de
 ataques ve mas o menos la mitad (20 de 42 en la prueba sintetica; con la
@@ -477,6 +491,7 @@ juego/
   aplicacion.py  bucle principal: audio, sesion y render
 pistas/
   ejercicio-em-am-b7.json      por compases (FORMATO.md)
+  rasgueo-*.json               cuatro pistas cortas para practicar el rasgueo
   ejercicios/
     01_cuerdas_al_aire.json    seis cuerdas al aire, una cada 2.5 s
     02_escala_do_mayor.json    escala de Do mayor, una nota por segundo

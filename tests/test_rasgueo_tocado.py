@@ -1,4 +1,4 @@
-"""El ejercicio de Em, Am y B7 rasgueado entero, con audio sintetizado.
+"""Las pistas con rasgueo tocadas enteras, con audio sintetizado.
 
 Es la prueba de punta a punta de la entrega 2: el patron completo, golpe por
 golpe, pasa por el analizador y la sesion como pasaria el microfono. Quien
@@ -6,6 +6,10 @@ toca lleva el ritmo por su cuenta desde el primer golpe y no mira si la
 pista se detuvo: en el modo espera eso solo sale bien si la pista, al
 aceptar cada acorde, sigue desde el golpe y no desde que llego la deteccion.
 """
+
+import glob
+from collections import Counter
+from functools import lru_cache
 
 import numpy as np
 import pytest
@@ -39,8 +43,12 @@ def rasgueo(notas, golpe, semilla):
     return x
 
 
-def audio_del_ejercicio(pista):
-    """Cada golpe y cada nota en su instante, mas la entrada de la vista."""
+@lru_cache(maxsize=None)
+def audio_de(pista):
+    """Cada golpe y cada nota en su instante, mas la entrada de la vista.
+
+    Se guarda: cada pista se toca en los dos modos con el mismo audio.
+    """
     largo = int((VISTA + pista.duracion + 2.0) * SR)
     x = np.random.default_rng(0).normal(0.0, 0.0015, largo)
     cruce = int(CRUCE_S * SR)
@@ -70,38 +78,69 @@ def audio_del_ejercicio(pista):
     return x.astype(np.float32)
 
 
-@pytest.fixture(scope="module")
-def ejercicio():
-    pista = cargar("pistas/ejercicio-em-am-b7.json")
-    return pista, audio_del_ejercicio(pista)
-
-
-@pytest.mark.parametrize("modo", [RITMO, ESPERA])
-def test_el_ejercicio_rasgueado_entero(ejercicio, modo):
-    pista, audio = ejercicio
+def tocar(pista, modo):
+    """La sesion al terminar y cuantos golpes salieron a tiempo, por sentido."""
+    audio = audio_de(pista)
     sesion = Sesion([pista], ventana_vista_s=VISTA, modo=modo, espera_s=0)
     analizador = Analizador()
     sesion.empezar(0.0)
-    a_tiempo = []
+    a_tiempo = Counter()
     for inicio in range(0, len(audio) - SALTO + 1, SALTO):
         resultados = sesion.avanzar(
             analizador.t_actual,
             analizador.procesar(audio[inicio:inicio + SALTO]))
-        a_tiempo += [pista.eventos[r.indice].golpe[0] for r in resultados
-                     if r.tipo == GOLPE_A_TIEMPO]
+        a_tiempo.update(pista.eventos[r.indice].golpe[0] for r in resultados
+                        if r.tipo == GOLPE_A_TIEMPO)
         if sesion.estado == RESULTADOS:
             break
+    return sesion, a_tiempo
+
+
+def golpes_por_sentido(pista):
+    return Counter(e.golpe[0] for e in pista.eventos if e.tipo == "golpe")
+
+
+@pytest.mark.parametrize("modo", [RITMO, ESPERA])
+def test_el_ejercicio_rasgueado_entero(modo):
+    pista = cargar("pistas/ejercicio-em-am-b7.json")
+    sesion, a_tiempo = tocar(pista, modo)
 
     resumen = sesion.resumen
     assert sesion.estado == RESULTADOS
     assert resumen.aciertos == resumen.total == 23
     assert resumen.fallos == 0
+    # El primer rasgueo despues del silencio dispara dos ataques: el primero
+    # llega sin medida armonica y queda como un acorde incompleto de mas.
     assert resumen.extras <= 1
-    golpes = [e.golpe[0] for e in pista.eventos if e.tipo == "golpe"]
-    assert (golpes.count("D"), golpes.count("U")) == (23, 42)
-    assert a_tiempo.count("D") == 23
+    assert golpes_por_sentido(pista) == {"D": 23, "U": 42}
+    assert a_tiempo["D"] == 23
     # Los golpes arriba son el punto debil: cuatro cuerdas que se vuelven a
     # pulsar mientras suenan casi no cambian el espectro, y el detector de
     # ataques ve solo la mitad (con este audio, 20 de 42; con la guitarra
     # real se midieron 4 de 8). Por eso un golpe perdido no es un fallo.
-    assert a_tiempo.count("U") >= 15
+    assert a_tiempo["U"] >= 15
+
+
+PRACTICA = sorted(glob.glob("pistas/rasgueo-*.json"))
+
+
+def test_hay_pistas_de_practica_de_rasgueo():
+    assert len(PRACTICA) == 4
+
+
+@pytest.mark.parametrize("modo", [RITMO, ESPERA])
+@pytest.mark.parametrize("ruta", PRACTICA)
+def test_cada_pista_de_practica_se_puede_tocar_entera(ruta, modo):
+    pista = cargar(ruta)
+    sesion, a_tiempo = tocar(pista, modo)
+
+    resumen = sesion.resumen
+    assert sesion.estado == RESULTADOS
+    assert resumen.aciertos == resumen.total
+    assert resumen.fallos == 0
+    assert resumen.extras <= 1
+    pedidos = golpes_por_sentido(pista)
+    assert a_tiempo["D"] >= pedidos["D"] - 1
+    # Con un golpe arriba en cada corchea el detector ve todavia menos (con
+    # este audio, 8 a 12 de 36): es lo que hay que medir con la guitarra.
+    assert a_tiempo["U"] >= 0.2 * pedidos["U"]

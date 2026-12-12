@@ -1,0 +1,11 @@
+{
+  "titulo": "Rasgueo 1: solo abajo",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Em y Am", "repetir": 2, "compases": [["Em"], ["Em"], ["Am"], ["Am"]]},
+    {"nombre": "Final", "compases": [["Em"]]}
+  ],
+  "orden": ["Em y Am", "Final"],
+  "rasgueo": {"subdivision": 4, "golpes": ["D"]}
+}
