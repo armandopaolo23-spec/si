@@ -52,7 +52,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 586 pruebas, ~15 s
+python3 -m pytest tests/ -q          # 587 pruebas, ~15 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -87,6 +87,15 @@ Agrega tres columnas: `dt` (hueco desde el ataque anterior), `flujo` y
 dispara con varias veces el umbral; con una nota sola, un margen cerca de 1x
 es un falso positivo al filo del umbral. Es la unica forma de distinguir "el
 detector dispara de mas" de "se toco de mas".
+
+Debajo de cada ataque va la lectura de pitch de cada ventana, desde la que
+disparo hasta que el ataque se emite (~190 ms), y el nivel al principio y al
+final. Sirve para ver si la nota cambia mientras se mide:
+
+```
+   0.508  E4 (Mi4)      329.63     +0.0   1.00   0.0435       -      7.58      1.00     7.6x
+          Hz por ventana: 330 330 329 330 330 330 330 330 330 330 330 330 330 330 330 330 330   nivel 0.044 -> 0.029
+```
 
 Con rasgueos no vale esa regla: un golpe sobre un acorde que todavia suena
 queda cerca del umbral. El acorde que sigue sonando mueve el flujo todo el

@@ -49,6 +49,7 @@ import argparse
 import json
 import sys
 import wave
+from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
@@ -96,8 +97,14 @@ def modo_ataques(captura, analizador, detalle=False):
 
     total = 0
     t_anterior = None
+    # Las ultimas ventanas analizadas, para mostrar como cambio la lectura de
+    # pitch desde el ataque hasta que se emitio. El bloque de la captura es
+    # un salto del analizador, asi que hay una ventana por bloque.
+    marcos = deque(maxlen=2 * analizador.saltos_acorde)
     for bloque in captura.bloques():
-        for ataque in analizador.procesar(bloque):
+        nuevos = analizador.procesar(bloque)
+        marcos.append(analizador.ultimo_marco)
+        for ataque in nuevos:
             total += 1
             if ataque.nota is None:
                 # Un rasgueo no da pitch: lo que lo describe es el acorde al
@@ -120,8 +127,28 @@ def modo_ataques(captura, analizador, detalle=False):
                 linea += (f"  {hueco}  {ataque.flujo:8.2f}  "
                           f"{ataque.umbral:8.2f}  {margen:6.1f}x")
             print(linea)
+            if detalle:
+                print(traza_de_pitch(
+                    marcos, ataque.t + analizador.retardo_onset_s,
+                    analizador.conf_minima))
             t_anterior = ataque.t
     return total
+
+
+def traza_de_pitch(marcos, t_disparo, conf_minima):
+    """La lectura de YIN en cada ventana desde la que disparo el ataque.
+
+    Muestra si la nota cambia mientras se mide: por ejemplo, si el golpe
+    arranca con la resonancia de la caja y recien despues aparece la cuerda.
+    Un punto es una ventana sin pitch claro.
+    """
+    desde = [m for m in marcos if m.t >= t_disparo - 1e-6]
+    lecturas = " ".join(f"{m.f0:.0f}" if m.f0 and m.confianza >= conf_minima
+                        else "." for m in desde)
+    if not desde:
+        return "          (sin ventanas)"
+    return (f"          Hz por ventana: {lecturas}   nivel "
+            f"{desde[0].nivel:.3f} -> {desde[-1].nivel:.3f}")
 
 
 ARCHIVO_ACORDES = "medicion_acordes.json"
