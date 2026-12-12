@@ -28,6 +28,9 @@ MIDI_MAXIMO = math.floor(hz_a_midi(FMAX))
 
 TIPOS = ("nota", "acorde")
 
+# Golpes de rasgueo que no dejan sonar las cuerdas: no hay altura que medir.
+GOLPES_APAGADOS = frozenset({"X", "Dx"})
+
 # Ritmo para principiantes. No son errores de formato sino de pedagogia: una
 # pista mas rapida es valida, pero cuesta seguirla cuando se empieza. Un
 # acorde no se lee, se arma: la mano tiene que soltar la posicion anterior,
@@ -105,6 +108,9 @@ class EventoAcorde:
 
     `forma` es la posicion que trae la pista, si la trae. Sin ella el juego
     calcula una digitacion a partir de las notas.
+
+    `golpe` es el golpe de rasgueo en el que se verifica el acorde, en una
+    pista con rasgueo: su primer golpe hacia abajo (ver nucleo/compases.py).
     """
 
     t: float
@@ -112,6 +118,7 @@ class EventoAcorde:
     nombre: str
     notas: tuple
     forma: Forma = None
+    golpe: str = None
 
     @property
     def tipo(self):
@@ -124,6 +131,32 @@ class EventoAcorde:
     @property
     def midis(self):
         return self.notas
+
+
+@dataclass(frozen=True)
+class EventoGolpe:
+    """Un golpe de rasgueo que se juzga solo por el tiempo.
+
+    `golpe` es el codigo de FORMATO.md: D abajo, U arriba, con > si va
+    acentuado; Dx abajo apagado y X apagado. El golpe en que se verifica
+    cada acorde no es un EventoGolpe: va dentro del EventoAcorde, porque es
+    el que tiene que sonar al acorde correcto.
+    """
+
+    t: float
+    golpe: str
+
+    @property
+    def tipo(self):
+        return "golpe"
+
+    @property
+    def dur(self):
+        return 0.0
+
+    @property
+    def fin(self):
+        return self.t
 
 
 @dataclass(frozen=True)

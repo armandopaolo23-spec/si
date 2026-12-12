@@ -103,7 +103,7 @@ def test_el_highway_se_dibuja_con_aciertos_fallos_y_extras(pantalla, pistas,
     assert pinto_algo(pantalla)
 
 
-@pytest.mark.parametrize("indice", [0, 1, 2, 3])
+@pytest.mark.parametrize("indice", [0, 1, 2, 3, 4])
 def test_cada_cuadro_de_la_pista_entera_se_dibuja(pantalla, pistas, indice):
     """Recorre la pista de punta a punta dibujando: ningun instante revienta."""
     from nucleo.evaluador import RETARDO_MOTOR_S
@@ -368,3 +368,70 @@ def test_en_modo_espera_dice_que_tocar_mientras_espera(pantalla, pistas):
         assert (sesion.esperando is not None) == debe_avisar
         renderizador.dibujar(sesion)
         assert _hay_color(pantalla, AMBAR, *banda) == debe_avisar
+
+
+# ---------------------------------------------------------- golpes de rasgueo
+
+def _con_rasgueo(pistas):
+    return next(p for p in pistas if any(e.tipo == "golpe" for e in p.eventos))
+
+
+def _pinto_en(superficie, xs, ys):
+    return any(superficie.get_at((x, y))[:3] != FONDO for x in xs for y in ys)
+
+
+def test_el_rasgueo_se_dibuja_en_su_columna(pantalla, pistas):
+    from juego.render import CABECERA, X_GOLPES
+    renderizador = Renderizador(pantalla)
+    xs = range(int(X_GOLPES) - 10, int(X_GOLPES) + 11)
+    ys = range(CABECERA, renderizador.y_linea - 30)
+    sin_rasgueo = pistas[0]
+    for pista, debe_dibujar in ((_con_rasgueo(pistas), True),
+                                (sin_rasgueo, False)):
+        sesion = Sesion([pista], ventana_vista_s=3.0)
+        sesion.empezar(0.0)
+        sesion.avanzar(3.5)
+        renderizador.dibujar(sesion)
+        assert _pinto_en(pantalla, xs, ys) == debe_dibujar
+
+
+def _pixeles_de_flecha(pantalla, golpe):
+    renderizador = Renderizador(pantalla)
+    pantalla.fill(FONDO)
+    renderizador._flecha(golpe, 100, 100, (255, 255, 255))
+    arriba = sum(pantalla.get_at((x, y))[:3] != FONDO
+                 for x in range(70, 131) for y in range(70, 100))
+    abajo = sum(pantalla.get_at((x, y))[:3] != FONDO
+                for x in range(70, 131) for y in range(101, 131))
+    return arriba, abajo
+
+
+def test_la_flecha_apunta_hacia_donde_va_el_golpe(pantalla):
+    """La punta, que es lo mas ancho, queda del lado hacia donde se rasguea."""
+    arriba, abajo = _pixeles_de_flecha(pantalla, "D")
+    assert abajo > arriba
+    arriba, abajo = _pixeles_de_flecha(pantalla, "U")
+    assert arriba > abajo
+
+
+def test_un_golpe_acentuado_se_dibuja_mas_grande(pantalla):
+    assert sum(_pixeles_de_flecha(pantalla, "D>")) > sum(
+        _pixeles_de_flecha(pantalla, "D"))
+    assert sum(_pixeles_de_flecha(pantalla, "U>")) > sum(
+        _pixeles_de_flecha(pantalla, "U"))
+
+
+def test_un_golpe_apagado_es_una_x_y_no_una_flecha(pantalla):
+    for golpe in ("X", "Dx"):
+        arriba, abajo = _pixeles_de_flecha(pantalla, golpe)
+        assert arriba == pytest.approx(abajo, rel=0.15)
+
+
+def test_los_resultados_cuentan_los_golpes(pantalla, pistas):
+    sesion = Sesion([_con_rasgueo(pistas)])
+    sesion.empezar(0.0)
+    sesion.avanzar(1000.0)
+    assert sesion.estado == RESULTADOS
+    assert sesion.resumen.golpes_total == 65
+    Renderizador(pantalla).dibujar(sesion)
+    assert pinto_algo(pantalla)

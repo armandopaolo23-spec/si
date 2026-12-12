@@ -23,7 +23,8 @@ import sys
 from audio.notas import hz_a_nota, nombre_midi
 from juego.geometria import digitacion_de_nota, tablatura
 from nucleo.compases import cargar
-from nucleo.evaluador import (ACIERTO, AFINACION, EXTRA, Evaluador,
+from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
+                              GOLPE_A_TIEMPO, GOLPE_PERDIDO, Evaluador,
                               Tolerancias)
 from nucleo.pista import PistaInvalida
 from nucleo.simulacion import PERFILES, generar_detecciones, reproducir
@@ -33,14 +34,21 @@ def columna_notas(evento):
     """Notas del evento en notacion inglesa, compacta."""
     if evento.tipo == "nota":
         return nombre_midi(evento.midi)
+    if evento.tipo == "golpe":
+        return ""
     return " ".join(nombre_midi(midi) for midi in evento.notas)
 
 
 def columna_detalle(evento, afinacion):
+    if evento.tipo == "golpe":
+        return f"golpe {evento.golpe}"
     if evento.tipo == "acorde":
+        detalle = f"acorde {evento.nombre}"
         if evento.forma is not None:
-            return f"acorde {evento.nombre} ({tablatura(evento.forma.trastes)})"
-        return f"acorde {evento.nombre}"
+            detalle += f" ({tablatura(evento.forma.trastes)})"
+        if evento.golpe is not None:
+            detalle += f", en el golpe {evento.golpe}"
+        return detalle
     if evento.cuerda is not None and evento.traste is not None:
         return f"{evento.cuerda}a cuerda, traste {evento.traste}"
     # Sin sugerencia en la pista, la misma que va a mostrar el juego.
@@ -66,13 +74,16 @@ def mostrar(pista):
               f"{columna_notas(evento):<26} "
               f"{columna_detalle(evento, pista.afinacion)}")
 
-    notas = sum(1 for e in pista.eventos if e.tipo == "nota")
-    acordes = len(pista.eventos) - notas
+    cuantos = {tipo: sum(1 for e in pista.eventos if e.tipo == tipo)
+               for tipo in ("nota", "acorde", "golpe")}
     print()
-    print(f"Resumen: {notas} notas, {acordes} acordes.")
-    if pista.eventos:
-        agudos = max(max(e.midis) for e in pista.eventos)
-        graves = min(min(e.midis) for e in pista.eventos)
+    print(f"Resumen: {cuantos['nota']} notas, {cuantos['acorde']} acordes"
+          + (f", {cuantos['golpe']} golpes mas de rasgueo"
+             if cuantos["golpe"] else "") + ".")
+    con_altura = [e for e in pista.eventos if e.tipo != "golpe"]
+    if con_altura:
+        agudos = max(max(e.midis) for e in con_altura)
+        graves = min(min(e.midis) for e in con_altura)
         print(f"Rango: {nombre_midi(graves)} a {nombre_midi(agudos)}.")
 
 
@@ -91,8 +102,31 @@ def describir(pista, resultado):
                 f"{1000 * resultado.error_s:+6.1f} ms  "
                 f"{resultado.error_cents:+6.1f} cents")
 
+    if resultado.tipo == GOLPE_A_TIEMPO:
+        evento = pista.eventos[resultado.indice]
+        return (f"{resultado.deteccion.t:7.3f}  GOLPE    "
+                f"evento {resultado.indice:>2} ({evento.golpe})  "
+                f"{1000 * resultado.error_s:+6.1f} ms")
+
+    if resultado.tipo == GOLPE_PERDIDO:
+        evento = pista.eventos[resultado.indice]
+        return (f"{evento.t:7.3f}  PERDIDO  "
+                f"evento {resultado.indice:>2} ({evento.golpe})  "
+                f"no se toco (no cuenta como fallo)")
+
     if resultado.tipo == EXTRA:
-        sono = hz_a_nota(resultado.deteccion.f0).nombre
+        if resultado.motivo == ACORDE_INCOMPLETO:
+            evento = pista.eventos[resultado.indice]
+            oido = (f", se parecio a {resultado.nombre_oido}"
+                    if resultado.nombre_oido not in (None, evento.nombre)
+                    else "")
+            return (f"{resultado.deteccion.t:7.3f}  EXTRA    "
+                    f"evento {resultado.indice:>2} ({evento.nombre}) pedido a "
+                    f"{1000 * resultado.error_s:+.0f} ms, pero no sono "
+                    f"completo{oido}")
+        # Un rasgueo no trae pitch: no hay nota que nombrar.
+        sono = (hz_a_nota(resultado.deteccion.f0).nombre
+                if resultado.deteccion.f0 else "un rasgueo")
         if resultado.motivo != AFINACION:
             return (f"{resultado.deteccion.t:7.3f}  EXTRA    "
                     f"sono {sono} y no habia nada pedido ahi")
@@ -127,7 +161,9 @@ def simular(pista, nombre_perfil, tolerancias, semilla):
 
     r = evaluador.resumen
     print(f"    resumen: {r.aciertos}/{r.total} aciertos, {r.fallos} fallos, "
-          f"{r.extras} de mas, racha maxima {r.racha_maxima}")
+          f"{r.extras} de mas, racha maxima {r.racha_maxima}"
+          + (f", {r.golpes_a_tiempo}/{r.golpes_total} golpes a tiempo"
+             if r.golpes_total else ""))
     if r.aciertos:
         ms = 1000 * r.error_temporal_medio_s
         tiempo = ("clavado en tiempo" if abs(ms) < 5 else

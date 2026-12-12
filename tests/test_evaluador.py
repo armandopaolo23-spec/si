@@ -5,9 +5,10 @@ import pytest
 from audio.notas import midi_a_hz
 from nucleo.acordes import FRACCION_MINIMA, reconocer
 from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
-                              FALLO, RETARDO_MOTOR_S, SIN_ALTURA, SIN_EVENTO,
+                              FALLO, GOLPE_A_TIEMPO, GOLPE_PERDIDO,
+                              RETARDO_MOTOR_S, SIN_ALTURA, SIN_EVENTO,
                               Compensacion, Deteccion, Evaluador, Tolerancias)
-from nucleo.pista import desde_dict
+from nucleo.pista import EventoAcorde, EventoGolpe, Pista, desde_dict
 from nucleo.simulacion import energias_de
 
 # Instante bien posterior a cualquier ventana de estas pruebas: sirve para
@@ -508,3 +509,110 @@ def test_con_compensacion_negativa_la_ventana_espera_lo_que_haga_falta():
     llega = 1.15 + RETARDO_MOTOR_S
     assert ev.avanzar(llega - 0.001) == ()
     assert tipos(ev.avanzar(llega, [deteccion(1.15, 40)])) == [ACIERTO]
+
+
+# ------------------------------------------------------- golpes de rasgueo
+
+def rasgueada(*golpes, golpe_del_acorde="D"):
+    """Em en t=0, tocado en su primer golpe, y despues los golpes dados.
+
+    Se arma a mano porque las pistas evento por evento no tienen rasgueo.
+    """
+    return Pista(titulo="rasgueo", bpm=60, eventos=(
+        EventoAcorde(t=0.0, dur=4.0, nombre="Em", notas=tuple(EM),
+                     golpe=golpe_del_acorde),
+    ) + tuple(EventoGolpe(t=t, golpe="D") for t in golpes))
+
+
+def test_un_golpe_a_tiempo_no_es_un_acierto_ni_suma_racha():
+    ev = Evaluador(rasgueada(1.0))
+    resultados = ev.avanzar(DESPUES, [rasgueo(0.0, EM), rasgueo(1.05, EM)])
+    assert tipos(resultados) == [ACIERTO, GOLPE_A_TIEMPO]
+    assert resultados[1].indice == 1
+    assert resultados[1].error_s == pytest.approx(0.05)
+    resumen = ev.resumen
+    assert (resumen.total, resumen.aciertos, resumen.racha_maxima) == (1, 1, 1)
+    assert (resumen.golpes_total, resumen.golpes_a_tiempo) == (1, 1)
+
+
+def test_un_golpe_perdido_no_es_fallo_ni_corta_la_racha():
+    ev = Evaluador(rasgueada(1.0))
+    resultados = ev.avanzar(DESPUES, [rasgueo(0.0, EM)])
+    assert tipos(resultados) == [ACIERTO, GOLPE_PERDIDO]
+    resumen = ev.resumen
+    assert (resumen.fallos, resumen.racha) == (0, 1)
+    assert (resumen.golpes_total, resumen.golpes_a_tiempo) == (1, 0)
+    assert ev.terminado
+
+
+def test_un_golpe_se_juzga_solo_por_el_tiempo():
+    """Lo que sono ya se verifico en el primer golpe del acorde."""
+    ev = Evaluador(rasgueada(1.0))
+    resultados = ev.avanzar(DESPUES, [rasgueo(0.0, EM), rasgueo(1.0, C),
+                                      Deteccion(t=1.0 + 1.0)])
+    assert tipos(resultados)[:2] == [ACIERTO, GOLPE_A_TIEMPO]
+
+
+def test_la_ventana_de_un_golpe_llega_a_la_mitad_del_camino_al_vecino():
+    """Golpes en 1.0 y 1.3: cada uno vale hasta 0.15 s, no los 0.25 de un
+    acorde, o un mismo golpe tocado podria contar por dos."""
+    ev = Evaluador(rasgueada(1.0, 1.3))
+    resultados = ev.avanzar(DESPUES, [rasgueo(0.0, EM), rasgueo(0.84, EM),
+                                      rasgueo(1.16, EM)])
+    assert [(r.tipo, r.indice) for r in resultados] == [
+        (ACIERTO, 0), (EXTRA, None), (GOLPE_A_TIEMPO, 2), (GOLPE_PERDIDO, 1)]
+    assert resultados[1].motivo == SIN_EVENTO
+
+
+def test_el_ultimo_golpe_tiene_la_ventana_de_un_acorde():
+    ev = Evaluador(rasgueada(2.0))
+    resultados = ev.avanzar(DESPUES, [rasgueo(0.0, EM), rasgueo(2.24, EM)])
+    assert tipos(resultados) == [ACIERTO, GOLPE_A_TIEMPO]
+
+
+def test_rasguear_en_una_pausa_del_rasgueo_es_de_mas():
+    """Golpes pedidos en 1.0 y 2.0: lo de 1.5 cae en el '-' del medio."""
+    ev = Evaluador(rasgueada(1.0, 2.0))
+    resultados = ev.avanzar(DESPUES, [rasgueo(0.0, EM), rasgueo(1.0, EM),
+                                      rasgueo(1.5, EM), rasgueo(2.0, EM)])
+    assert tipos(resultados) == [ACIERTO, GOLPE_A_TIEMPO, EXTRA,
+                                 GOLPE_A_TIEMPO]
+    assert resultados[2].motivo == SIN_EVENTO
+    assert ev.resumen.extras == 1
+
+
+def test_el_acorde_tiene_prioridad_sobre_un_golpe_que_se_le_pisa():
+    """El acorde de 1.0 vale +-0.25 s y el golpe de 0.7 hasta 0.85: un
+    rasgueo en 0.8 que suena al acorde pedido es el acorde, temprano."""
+    pista = Pista(titulo="x", bpm=60, eventos=(
+        EventoAcorde(t=0.0, dur=1.0, nombre="Em", notas=tuple(EM), golpe="D"),
+        EventoGolpe(t=0.7, golpe="U"),
+        EventoAcorde(t=1.0, dur=1.0, nombre="Am", notas=tuple(AM), golpe="D")))
+    ev = Evaluador(pista)
+    resultados = ev.avanzar(DESPUES, [rasgueo(0.0, EM), rasgueo(0.8, AM)])
+    assert [(r.tipo, r.indice) for r in resultados] == [
+        (ACIERTO, 0), (ACIERTO, 2), (GOLPE_PERDIDO, 1)]
+
+
+def test_un_acorde_mal_rasgueado_igual_cuenta_como_golpe_vecino():
+    """Si no sono al acorde pero cae en la ventana de un golpe, el golpe
+    estuvo a tiempo: el acorde que no sono se juzga aparte."""
+    ev = Evaluador(rasgueada(1.0))
+    resultados = ev.avanzar(DESPUES, [rasgueo(0.0, C), rasgueo(1.0, C)])
+    assert tipos(resultados) == [EXTRA, GOLPE_A_TIEMPO, FALLO]
+    assert resultados[0].motivo == ACORDE_INCOMPLETO
+
+
+def test_la_compensacion_de_acordes_vale_para_los_golpes():
+    ev = Evaluador(rasgueada(1.0), compensacion=Compensacion(acorde_s=0.2))
+    resultados = ev.avanzar(DESPUES, [rasgueo(-0.2, EM), rasgueo(0.8, EM)])
+    assert tipos(resultados) == [ACIERTO, GOLPE_A_TIEMPO]
+    assert resultados[1].error_s == pytest.approx(0.0)
+
+
+def test_un_golpe_no_se_cierra_antes_del_retardo_del_motor():
+    ev = Evaluador(rasgueada(1.0))
+    ev.avanzar(0.0 + RETARDO_MOTOR_S, [rasgueo(0.0, EM)])
+    llega = 1.0 + 0.25 + RETARDO_MOTOR_S
+    assert ev.avanzar(llega - 0.001) == ()
+    assert tipos(ev.avanzar(llega + 0.001)) == [GOLPE_PERDIDO]

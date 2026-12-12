@@ -14,8 +14,9 @@ from juego.sesion import (ESPERA, FALLADA, JUGANDO, MENU, RESULTADOS, RITMO,
                           Sesion)
 from nucleo.compases import cargar
 from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
-                              FALLO, SIN_EVENTO, Deteccion, EvaluadorEspera)
-from nucleo.pista import desde_dict
+                              FALLO, GOLPE_A_TIEMPO, GOLPE_PERDIDO, SIN_EVENTO,
+                              Deteccion, EvaluadorEspera)
+from nucleo.pista import EventoAcorde, EventoGolpe, Pista, desde_dict
 from nucleo.simulacion import energias_de
 from tests.sintesis import SR, pulsacion
 
@@ -159,6 +160,66 @@ def test_terminada_la_pista_lo_que_suene_es_de_mas():
     assert tipos(ev.avanzar(5.0, [tocada(5.0, 40)])) == [EXTRA]
 
 
+def con_golpes():
+    """Em en 0, golpes en 1 y 2, Am en 3 y un golpe en 4."""
+    return Pista(titulo="rasgueo", bpm=60, eventos=(
+        EventoAcorde(t=0.0, dur=3.0, nombre="Em", notas=EM, golpe="D"),
+        EventoGolpe(t=1.0, golpe="D"), EventoGolpe(t=2.0, golpe="U"),
+        EventoAcorde(t=3.0, dur=2.0, nombre="Am", notas=AM, golpe="D"),
+        EventoGolpe(t=4.0, golpe="D")))
+
+
+def test_la_pista_se_detiene_en_los_acordes_y_no_en_los_golpes():
+    ev = EvaluadorEspera(con_golpes())
+    assert (ev.indice_detencion, ev.t_detencion) == (0, 0.0)
+    ev.avanzar(0.0, [rasgueo(0.0, EM)])
+    assert (ev.indice_detencion, ev.t_detencion) == (3, 3.0)
+    ev.avanzar(3.0, [rasgueo(3.0, AM)])
+    assert ev.t_detencion is None
+
+
+def test_los_golpes_pasan_y_se_juzgan_por_el_tiempo():
+    ev = EvaluadorEspera(con_golpes())
+    ev.avanzar(0.0, [rasgueo(0.0, EM)])
+    assert tipos(ev.avanzar(1.0, [rasgueo(1.0, EM)])) == [GOLPE_A_TIEMPO]
+    # El de 2.0 no se toco: se pierde cuando vence su ventana, sin frenar
+    # la pista ni cortar la racha.
+    assert tipos(ev.avanzar(3.0)) == [GOLPE_PERDIDO]
+    resumen = ev.resumen
+    assert (resumen.fallos, resumen.racha) == (0, 1)
+    assert (resumen.golpes_total, resumen.golpes_a_tiempo) == (3, 1)
+
+
+def test_un_golpe_que_el_motor_entrega_con_la_pista_detenida_es_golpe():
+    """El golpe de 2.0 llega 200 ms tarde, con la pista ya detenida en Am:
+    suena a Em, pero no es un intento fallido de Am."""
+    ev = EvaluadorEspera(con_golpes())
+    ev.avanzar(0.0, [rasgueo(0.0, EM)])
+    ev.avanzar(1.0, [rasgueo(1.0, EM)])
+    resultados = ev.avanzar(3.0, [rasgueo(2.0, EM)])
+    assert tipos(resultados) == [GOLPE_A_TIEMPO]
+    assert ev.resumen.extras == 0
+
+
+def test_con_la_pista_detenida_otro_acorde_sigue_siendo_un_intento():
+    ev = EvaluadorEspera(con_golpes())
+    ev.avanzar(0.0, [rasgueo(0.0, EM)])
+    ev.avanzar(3.0)
+    # Detenida, la sesion le pasa el reloj de pista, quieto en 3.0.
+    resultados = ev.avanzar(3.0, [rasgueo(3.0, EM)])
+    assert tipos(resultados) == [EXTRA]
+    assert resultados[0].motivo == ACORDE_INCOMPLETO
+    assert ev.indice_detencion == 3
+
+
+def test_la_espera_vencida_falla_el_acorde_y_no_un_golpe():
+    ev = EvaluadorEspera(con_golpes(), espera_s=2.0)
+    ev.avanzar(0.0, [rasgueo(0.0, EM)])
+    resultados = ev.avanzar(3.5, esperado_s=2.0)
+    assert [(r.tipo, r.indice) for r in resultados] == [
+        (GOLPE_PERDIDO, 1), (GOLPE_PERDIDO, 2), (FALLO, 3)]
+
+
 # ------------------------------------------------------------------ sesion
 
 class AtaqueFalso:
@@ -185,13 +246,40 @@ def test_el_reloj_se_queda_quieto_en_el_evento():
     assert s.esperado_s == pytest.approx(5.0)
 
 
-def test_al_acertar_la_pista_sigue_desde_donde_se_detuvo():
+def test_al_acertar_la_pista_sigue_desde_el_golpe_que_lo_resolvio():
+    """No salta los 5 s que estuvo detenida, ni sigue desde que llego la
+    deteccion: el golpe sono en VISTA + 6.0 y desde ahi corre el reloj."""
     s = en_espera(pista_de(nota(1.0, 40), nota(5.0, 45)))
     s.avanzar(VISTA + 6.0)                          # detenida 5 s en 1.0
-    s.avanzar(VISTA + 6.1, [AtaqueFalso(VISTA + 6.0, f0=midi_a_hz(40))])
-    s.avanzar(VISTA + 7.1)
-    assert s.t_pista == pytest.approx(2.0)          # no salta los 5 s
+    s.avanzar(VISTA + 6.2, [AtaqueFalso(VISTA + 6.0, f0=midi_a_hz(40))])
+    s.avanzar(VISTA + 7.0)
+    assert s.t_pista == pytest.approx(2.0)
     assert s.esperando is None
+
+
+def test_si_el_golpe_sono_antes_de_detenerse_la_detencion_no_cuenta():
+    s = en_espera(pista_de(nota(1.0, 40), nota(5.0, 45)))
+    s.avanzar(VISTA + 1.1)                          # ya detenida en 1.0
+    s.avanzar(VISTA + 1.15, [AtaqueFalso(VISTA + 0.95, f0=midi_a_hz(40))])
+    s.avanzar(VISTA + 2.0)
+    assert s.t_pista == pytest.approx(2.0)
+
+
+def test_tras_el_acorde_los_golpes_siguen_el_ritmo_de_quien_toca():
+    """Corcheas a 80 bpm: cada golpe vale +-0.19 s. Si el reloj siguiera
+    desde que llega la deteccion, 0.2 s despues del golpe, el siguiente
+    golpe tocado a ritmo caeria afuera."""
+    pista = Pista(titulo="corcheas", bpm=80, eventos=(
+        EventoAcorde(t=0.0, dur=1.5, nombre="Em", notas=EM, golpe="D"),
+        EventoGolpe(t=0.375, golpe="U"), EventoGolpe(t=0.75, golpe="D")))
+    s = en_espera(pista)
+    golpe = VISTA + 2.0                             # detenida 2 s en Em
+    s.avanzar(golpe)
+    s.avanzar(golpe + 0.2, [AtaqueFalso(golpe, energias=energias_de(EM))])
+    resultados = s.avanzar(
+        golpe + 0.6, [AtaqueFalso(golpe + 0.375, energias=energias_de(EM))])
+    assert tipos(resultados) == [GOLPE_A_TIEMPO]
+    assert resultados[0].error_s == pytest.approx(0.0, abs=1e-9)
 
 
 def test_un_golpe_con_la_pista_detenida_en_t_cero_cuenta():

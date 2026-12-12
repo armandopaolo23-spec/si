@@ -4,16 +4,19 @@ No decide nada: toma el modelo de vista que produce juego/sesion.py y lo
 dibuja. Por eso la logica del juego se puede probar sin abrir ventana.
 """
 
+import math
+
 import pygame
 
 from audio.notas import nombre_midi
-from juego.geometria import (digitacion_de_acorde, digitacion_de_nota,
-                             indice_carril, posicion_relativa, tablatura)
+from juego.geometria import (MARGEN_SALIDA_S, digitacion_de_acorde,
+                             digitacion_de_nota, indice_carril,
+                             posicion_relativa, tablatura)
 from juego.sesion import (ACERTADA, ESPERA, FALLADA, JUGANDO, MENU,
                           RESULTADOS, RITMO)
 from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
                               FALLO, SIN_ALTURA, SIN_EVENTO)
-from nucleo.pista import CUERDAS
+from nucleo.pista import CUERDAS, GOLPES_APAGADOS
 
 ANCHO, ALTO = 960, 640
 FONDO = (18, 20, 28)
@@ -51,6 +54,13 @@ MARGEN_CAJA = 4
 ALTO_CAJA = ALTO_NOTA + 2 * MARGEN_CAJA
 
 ALTO_FILA_MENU = 84
+
+# Columna de golpes de rasgueo, en el margen izquierdo del highway: flechas
+# que bajan junto con los acordes hasta su propia caja de acierto.
+X_GOLPES = (MARGEN_LATERAL - 30) / 2
+ANCHO_CAJA_GOLPES = 48
+MEDIO_FLECHA = 9
+MEDIO_FLECHA_ACENTO = 14     # un golpe acentuado se dibuja mas grande
 
 # Diagrama de acorde del costado derecho, en el hueco que deja el highway.
 DIAGRAMA_CUERDAS = 6
@@ -149,7 +159,7 @@ class Renderizador:
             self._texto(pista.titulo, (MARGEN_LATERAL, y),
                         self.fuente, TEXTO if elegida else TEXTO_TENUE)
             notas = sum(1 for e in pista.eventos if e.tipo == "nota")
-            acordes = len(pista.eventos) - notas
+            acordes = sum(1 for e in pista.eventos if e.tipo == "acorde")
             partes = [f"{pista.bpm:g} bpm"]
             if notas:
                 partes.append(_plural(notas, "nota"))
@@ -172,6 +182,7 @@ class Renderizador:
         pista = sesion.pista_actual
         self._carriles(pista)
         self._linea_de_golpe()
+        self._golpes(sesion)
         self._notas(sesion)
         self._avisos(sesion)
         self._cabecera(sesion)
@@ -273,6 +284,61 @@ class Renderizador:
                          border_radius=8)
         pygame.draw.rect(self.pantalla, LINEA_GOLPE, caja, width=2,
                          border_radius=8)
+
+    def _golpes(self, sesion):
+        """Columna del rasgueo: flechas abajo y arriba, acentos y apagados.
+
+        Las marcas de pulso dejan ver las pausas: un pulso o medio pulso sin
+        flecha es un "-" del rasgueo, donde no hay que rasguear.
+        """
+        pista = sesion.pista_actual
+        if not any(getattr(e, "golpe", None) for e in pista.eventos):
+            return
+        x = X_GOLPES
+        caja = pygame.Rect(x - ANCHO_CAJA_GOLPES / 2, self.y_linea - ALTO_CAJA / 2,
+                           ANCHO_CAJA_GOLPES, ALTO_CAJA)
+        pygame.draw.rect(self.pantalla, _oscurecer(LINEA_GOLPE, 0.12), caja,
+                         border_radius=8)
+        pygame.draw.rect(self.pantalla, LINEA_GOLPE, caja, width=2,
+                         border_radius=8)
+
+        por_pulso = 60.0 / pista.bpm
+        desde = max(0, math.ceil((sesion.t_pista - MARGEN_SALIDA_S) / por_pulso))
+        hasta = math.floor((sesion.t_pista + sesion.ventana_vista_s) / por_pulso)
+        for pulso in range(desde, hasta + 1):
+            if pulso * por_pulso > pista.duracion:
+                break
+            y = self.y_de(pulso * por_pulso - sesion.t_pista,
+                          sesion.ventana_vista_s)
+            pygame.draw.line(self.pantalla, _oscurecer(TEXTO_TENUE, 0.6),
+                             (x - 18, y), (x + 18, y), 1)
+
+        for vista in sesion.golpes_en_vista():
+            if vista.estado == ACERTADA:
+                color = VERDE
+            elif vista.estado == FALLADA:
+                # Apagado y no rojo pleno: un golpe perdido no es un fallo.
+                color = _oscurecer(ROJO, 0.6)
+            else:
+                color = TEXTO
+            self._flecha(vista.golpe, x,
+                         self.y_de(vista.restante, sesion.ventana_vista_s),
+                         color)
+
+    def _flecha(self, golpe, x, y, color):
+        """Un golpe centrado en (x, y): flecha abajo o arriba, o una x."""
+        medio = MEDIO_FLECHA_ACENTO if golpe.endswith(">") else MEDIO_FLECHA
+        if golpe in GOLPES_APAGADOS:
+            pygame.draw.line(self.pantalla, color, (x - medio, y - medio),
+                             (x + medio, y + medio), 3)
+            pygame.draw.line(self.pantalla, color, (x - medio, y + medio),
+                             (x + medio, y - medio), 3)
+            return
+        sentido = -1 if golpe.startswith("U") else 1     # 1 = hacia abajo
+        pygame.draw.line(self.pantalla, color, (x, y - sentido * medio),
+                         (x, y), 4)
+        pygame.draw.polygon(self.pantalla, color, [
+            (x - medio, y), (x + medio, y), (x, y + sentido * medio)])
 
     def _avisos(self, sesion):
         colores = {ACIERTO: VERDE, FALLO: ROJO, EXTRA: AMBAR}
@@ -466,6 +532,13 @@ class Renderizador:
             ("Puntaje", f"{sesion.puntaje}"),
             ("Aciertos", f"{resumen.aciertos} de {resumen.total}"
                          f"   ({precision:.0f}%)"),
+        ]
+        if resumen.golpes_total:
+            # Aparte de los aciertos: un golpe se juzga solo por el tiempo, y
+            # perderlo no es un fallo.
+            filas.append(("Golpes a tiempo",
+                          f"{resumen.golpes_a_tiempo} de {resumen.golpes_total}"))
+        filas += [
             ("Fallos", f"{resumen.fallos}"),
             ("Notas de mas", _texto_extras(resumen)),
             ("Racha maxima", f"{resumen.racha_maxima}"),

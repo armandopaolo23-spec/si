@@ -12,9 +12,10 @@ escalas y progresiones). Queda la 6B, generar pistas con un modelo de IA,
 que necesita sumar una dependencia y una API key.
 
 En curso: pistas escritas por compases (`FORMATO.md`, `pista.py`,
-`canciones.json`). La entrega 1 ya juega el ejercicio Em-Am-B7 acorde por
-acorde, en un modo que espera a que suene bien; el rasgueo (entrega 2) y la
-pantalla de calibracion con ajustes (entrega 3) vienen despues.
+`canciones.json`). La entrega 1 juega el ejercicio Em-Am-B7 acorde por
+acorde, en un modo que espera a que suene bien; la entrega 2 suma el
+rasgueo, golpe por golpe. La pantalla de calibracion con ajustes (entrega 3)
+viene despues.
 
 ## Instalacion
 
@@ -52,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 587 pruebas, ~15 s
+python3 -m pytest tests/ -q          # 626 pruebas, ~25 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -294,7 +295,7 @@ un clic por los parlantes lo captaria el microfono y el detector lo contaria
 como notas.
 
 El render se prueba sin pantalla con el driver dummy de SDL, asi que
-`pytest` recorre las tres pistas completas dibujando cada cuadro.
+`pytest` recorre las pistas completas dibujando cada cuadro.
 
 ```json
 {
@@ -383,11 +384,10 @@ resonancia de la caja. Una calibracion que mida el color de la guitarra y
 lo descuente (entrega 3) lo mejoraria: con esos mismos golpes subiria a 32
 de 43 correctos sin mas equivocados.
 
-Limitacion conocida: en modo ritmo, con audio simulado, el ejercicio da 21
-de 23. Los dos que se pierden son cambios rapidos con el acorde anterior aun
-sonando, y el detector de ataques no ve el golpe nuevo. Es el mismo problema
-que los rasgueos repetidos, y se arregla en la entrega 2 con la medicion de
-la guitarra real. En modo espera da 23 de 23.
+Con audio simulado, tocando un rasgueo por acorde, el ejercicio daba 21 de
+23 en modo ritmo: en los cambios rapidos el detector de ataques no veia el
+golpe nuevo con el acorde anterior aun sonando. Con el factor de onset que
+salio de la guitarra real (entrega 2) y el rasgueo completo da 23 de 23.
 
 Limitacion conocida con notas sueltas: con esta guitarra y el microfono de la
 laptop, la primera cuerda (E4) sale como A2. La traza de `--detalle` muestra
@@ -398,6 +398,58 @@ arreglaba con audio simulado, pero con la guitarra real E2 paso a leerse B3,
 A2 como A3 y D3 como D4 (un armonico en vez de la nota), asi que se
 descarto. Tampoco sirve filtrar solo los 110 Hz: es la misma frecuencia que
 la quinta cuerda al aire.
+
+## Como verificar la entrega 2: el rasgueo
+
+```bash
+python3 mostrar_pista.py pistas/ejercicio-em-am-b7.json        # 65 golpes mas
+python3 mostrar_pista.py pistas/ejercicio-em-am-b7.json --simular todos
+python3 tocar.py --umbral 0.004             # modo espera, M cambia a ritmo
+python3 -m pytest tests/test_rasgueo_tocado.py -v
+```
+
+Ahora la pista trae el rasgueo de `FORMATO.md` golpe por golpe. En el
+ejercicio son 84 golpes: 19 verifican un acorde y los otros 65 se juzgan
+solo por el tiempo.
+
+**El acorde se verifica en su primer golpe hacia abajo**, que tiene que
+sonar al acorde pedido. Un golpe hacia arriba toca solo las cuerdas
+agudas: en Em son 4 de 6 notas, menos del 70 % que pide el reconocedor, y
+con el primer golpe a secas los Em de los cambios rapidos (que empiezan con
+un golpe arriba despues de la pausa del tiempo 3) fallaban aunque se
+tocaran bien. Ese golpe arriba sigue contando, por el tiempo.
+
+**Los demas golpes cuentan por el tiempo y de forma suave**: el resultado
+dice "Golpes a tiempo 50 de 65", pero uno perdido no es un fallo, no corta
+la racha y no muestra cartel; en pantalla la flecha queda verde o roja
+apagada. La ventana de cada golpe llega hasta la mitad del camino al golpe
+vecino (a 80 bpm, +-190 ms), asi un golpe tocado no cuenta por dos y
+rasguear en una pausa del patron (`-`) o en un compas de silencio cuenta
+como "rasgueo de mas". `X` y `Dx` tambien se juzgan solo por el tiempo.
+
+**En pantalla**, a la izquierda del highway baja una columna de flechas
+hasta su propia caja: abajo, arriba, mas grandes las acentuadas (`>`) y una
+x las apagadas. Las rayitas marcan cada pulso, asi que un pulso sin flecha
+es una pausa del patron.
+
+**Modo espera**: con rasgueo se detiene solo en los acordes; los demas
+golpes pasan y se califican por el tiempo. Al aceptar el acorde, la pista
+sigue desde el instante del golpe y no desde que llego la deteccion (unos
+200 ms despues): si no, todos los golpes de detras quedarian adelantados
+para quien sigue el ritmo. Por eso, al aceptar, la pista da un saltito.
+
+`tests/test_rasgueo_tocado.py` toca el ejercicio entero con audio
+sintetizado en los dos modos: 23 de 23, los 23 golpes abajo a tiempo y los
+de arriba alrededor de la mitad.
+
+Limitacion conocida: los golpes arriba. Cuatro cuerdas que se vuelven a
+pulsar mientras suenan casi no cambian el espectro, y el detector de
+ataques ve mas o menos la mitad (20 de 42 en la prueba sintetica; con la
+guitarra real, `--rasgueo` midio 4 de 8 con el factor 3.0). Como el golpe
+perdido es suave, no traba la pista, pero el numero de "golpes a tiempo"
+va a quedar por debajo de lo que de verdad se toco. Afinar el detector para
+eso se puede probar contra `medicion_rasgueo.wav` con
+`detector_notas.py --repetir`.
 
 ## Estructura
 

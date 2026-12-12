@@ -23,6 +23,12 @@ fallo. En el modo espera la pista se detiene en cada evento hasta que suena
 bien, o hasta que se acaba el tiempo de espera: el tiempo que pasa detenida
 se acumula en una pausa que se descuenta del reloj de pista, asi que al
 seguir no salta hacia adelante.
+
+Con rasgueo, el modo espera se detiene solo en los acordes: los demas golpes
+pasan sin frenar y se juzgan por el tiempo. Por eso, al acertar el acorde,
+la pista sigue desde el instante del golpe que lo resolvio y no desde que
+llego la deteccion, unos 200 ms despues: si no, todos los golpes que vienen
+detras quedarian adelantados respecto de quien los toca a ritmo.
 """
 
 from dataclasses import dataclass
@@ -32,7 +38,8 @@ from juego.geometria import (MARGEN_SALIDA_S, VENTANA_VISTA_S,
                              asignacion_de_acorde, carril_de_nota,
                              carriles_de_evento, en_vista)
 from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION,
-                              ESPERA_S, EXTRA, FALLO, SIN_ALTURA, Compensacion,
+                              ESPERA_S, EXTRA, FALLO, GOLPE_A_TIEMPO,
+                              GOLPE_PERDIDO, SIN_ALTURA, Compensacion,
                               Deteccion, Evaluador, EvaluadorEspera,
                               Tolerancias)
 from nucleo.puntaje import puntos_por_acierto
@@ -70,6 +77,19 @@ class NotaEnVista:
     restante: float      # segundos hasta que hay que tocarla; negativo = pasada
     estado: str          # PENDIENTE, ACERTADA o FALLADA
     carriles: tuple
+
+
+@dataclass(frozen=True)
+class GolpeEnVista:
+    """Un golpe de rasgueo que toca dibujar en la columna de flechas.
+
+    Incluye el primer golpe de cada acorde, que tambien se toca a tiempo.
+    """
+
+    indice: int
+    golpe: str           # codigo de FORMATO.md: D, U, D>, U>, Dx o X
+    restante: float
+    estado: str
 
 
 @dataclass(frozen=True)
@@ -167,21 +187,26 @@ class Sesion:
             return ()
 
         self.t_pista = self._reloj(t_audio)
-        detecciones = []
+        detecciones, sono_en = [], {}
         for ataque in ataques:
             t = self._en_reloj_de_pista(ataque.t)
             # Lo que suena durante la entrada, antes de la primera nota, no
             # se evalua: seria afinar o acomodarse, no tocar la pista.
             if t >= -self.tolerancias.temporal_s:
-                detecciones.append(Deteccion(t=t, f0=ataque.f0,
-                                             energias=ataque.energias))
+                deteccion = Deteccion(t=t, f0=ataque.f0,
+                                      energias=ataque.energias)
+                detecciones.append(deteccion)
+                sono_en[id(deteccion)] = ataque.t
 
+        detenida = self._detenida_desde is not None
         if self.modo == ESPERA:
             resultados = self._evaluador.avanzar(self.t_pista, detecciones,
                                                  self.esperado_s)
         else:
             resultados = self._evaluador.avanzar(self.t_pista, detecciones)
         for resultado in resultados:
+            if detenida and resultado.tipo == ACIERTO:
+                self._seguir_desde(sono_en[id(resultado.deteccion)])
             self._registrar(resultado)
         self._podar_avisos()
 
@@ -204,6 +229,15 @@ class Sesion:
         self._pausa += t - limite
         self.esperado_s = t_audio - self._detenida_desde
         return limite
+
+    def _seguir_desde(self, t_ataque):
+        """Retoma el reloj detenido desde el golpe que resolvio el evento.
+
+        Si el golpe sono antes de que la pista se detuviera, la detencion
+        no cuenta: el reloj sigue como si no hubiera frenado.
+        """
+        sono = max(t_ataque, self._detenida_desde)
+        self._pausa = sono - self._t_inicio - self.t_pista
 
     def _en_reloj_de_pista(self, t_audio):
         """Instante de pista en que sono un ataque.
@@ -232,6 +266,9 @@ class Sesion:
         afinacion = self.pista_actual.afinacion
         vistas = []
         for indice, evento in enumerate(self.pista_actual.eventos):
+            # Los golpes no tienen altura ni carril: van en su columna.
+            if evento.tipo == "golpe":
+                continue
             restante = evento.t - self.t_pista
             if not en_vista(restante, self.ventana_vista_s, MARGEN_SALIDA_S):
                 continue
@@ -242,6 +279,20 @@ class Sesion:
                 estado=self._estados.get(indice, PENDIENTE),
                 carriles=carriles_de_evento(evento, afinacion),
             ))
+        return tuple(vistas)
+
+    def golpes_en_vista(self):
+        vistas = []
+        for indice, evento in enumerate(self.pista_actual.eventos):
+            # Los golpes y los acordes que se verifican en un golpe.
+            if getattr(evento, "golpe", None) is None:
+                continue
+            restante = evento.t - self.t_pista
+            if not en_vista(restante, self.ventana_vista_s, MARGEN_SALIDA_S):
+                continue
+            vistas.append(GolpeEnVista(
+                indice=indice, golpe=evento.golpe, restante=restante,
+                estado=self._estados.get(indice, PENDIENTE)))
         return tuple(vistas)
 
     def acorde_a_la_vista(self):
@@ -279,8 +330,7 @@ class Sesion:
         limite = self._evaluador.t_detencion
         if limite is None or self.t_pista < limite:
             return None
-        return self.pista_actual.eventos[
-            self._evaluador.eventos_pendientes()[0]]
+        return self.pista_actual.eventos[self._evaluador.indice_detencion]
 
     def avisos_vigentes(self):
         return tuple(self.avisos)
@@ -325,6 +375,12 @@ class Sesion:
         elif resultado.tipo == FALLO:
             self._estados[resultado.indice] = FALLADA
             self._avisar(resultado, "FALLO")
+        elif resultado.tipo == GOLPE_A_TIEMPO:
+            # Sin puntos ni aviso: con dos o tres golpes por segundo, un
+            # cartel por golpe taparia todo. Lo dice el color de la flecha.
+            self._estados[resultado.indice] = ACERTADA
+        elif resultado.tipo == GOLPE_PERDIDO:
+            self._estados[resultado.indice] = FALLADA
         else:
             self._avisar(resultado, self._texto_extra(resultado))
 

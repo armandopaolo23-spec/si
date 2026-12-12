@@ -3,7 +3,8 @@
 import pytest
 
 from nucleo.evaluador import Tolerancias
-from nucleo.pista import cargar, desde_dict
+from nucleo.pista import (EventoAcorde, EventoGolpe, Pista, cargar,
+                          desde_dict)
 from nucleo.puntaje import puntos_por_acierto
 from juego.sesion import (ACERTADA, FALLADA, JUGANDO, MENU, PENDIENTE,
                           RESULTADOS, Sesion)
@@ -520,3 +521,40 @@ def test_un_rasgueo_sin_evento_cerca_no_revienta():
               [AtaqueFalso(3.0 + 1.0, energias=energias_de_acorde([40, 47]))])
     assert any("rasgueo" in a.texto or "falta" in a.texto
                for a in s.avisos_vigentes())
+
+
+# ---------------------------------------------------------- golpes de rasgueo
+
+def con_golpes():
+    """Em en 0 tocado en una D, y golpes U en 0.5 y D en 1.0."""
+    return Pista(titulo="rasgueo", bpm=60, eventos=(
+        EventoAcorde(t=0.0, dur=2.0, nombre="Em",
+                     notas=(40, 47, 52, 55, 59, 64), golpe="D"),
+        EventoGolpe(t=0.5, golpe="U"), EventoGolpe(t=1.0, golpe="D>")))
+
+
+def test_los_golpes_van_en_su_columna_y_no_entre_las_notas():
+    s = sesion([con_golpes()], ventana_vista_s=3.0)
+    s.empezar(0.0)
+    s.avanzar(1.5)
+    assert [v.evento.tipo for v in s.notas_en_vista()] == ["acorde"]
+    assert [(v.indice, v.golpe, v.restante, v.estado)
+            for v in s.golpes_en_vista()] == [
+        (0, "D", 1.5, PENDIENTE), (1, "U", 2.0, PENDIENTE),
+        (2, "D>", 2.5, PENDIENTE)]
+
+
+def test_un_golpe_no_da_puntos_ni_aviso_y_queda_marcado():
+    em = energias_de_acorde((40, 47, 52, 55, 59, 64))
+    s = sesion([con_golpes()], ventana_vista_s=3.0)
+    s.empezar(0.0)
+    s.avanzar(3.0, [AtaqueFalso(3.0, energias=em)])
+    antes = (s.puntaje, s.avisos_vigentes())
+    s.avanzar(3.5, [AtaqueFalso(3.5, energias=em)])
+    assert (s.puntaje, s.avisos_vigentes()) == antes
+    assert {v.indice: v.estado for v in s.golpes_en_vista()} == {
+        0: ACERTADA, 1: ACERTADA, 2: PENDIENTE}
+    s.avanzar(3.0 + 1.5)                            # el de 1.0 se pierde
+    assert {v.indice: v.estado for v in s.golpes_en_vista()} == {2: FALLADA}
+    assert all(a.t_pista < 0.5 for a in s.avisos_vigentes())
+    assert (s.resumen.racha, s.resumen.fallos) == (1, 0)

@@ -74,15 +74,19 @@ def generar_detecciones(pista, perfil, semilla=1):
     """Detecciones que produciria alguien tocando la pista con ese perfil."""
     azar = random.Random(semilla)
     detecciones = []
+    acorde_vigente = ()
     for evento in pista.eventos:
+        if evento.tipo == "acorde":
+            acorde_vigente = evento.midis
         if azar.random() < perfil.probabilidad_salto:
             continue
         t = evento.t + perfil.desfase_s + azar.uniform(-perfil.jitter_s,
                                                        perfil.jitter_s)
-        if evento.tipo == "acorde":
+        if evento.tipo != "nota":
             # Un rasgueo no entrega pitch: lo que lo describe es la energia
             # por semitono. Alguna cuerda puede quedar muda si se pisa mal.
-            suenan = [midi for midi in evento.midis
+            # Un golpe de rasgueo suena al acorde que se esta tocando.
+            suenan = [midi for midi in acorde_vigente
                       if azar.random() >= perfil.probabilidad_cuerda_muda]
             detecciones.append(Deteccion(t=max(0.0, t),
                                          energias=energias_de(suenan)))

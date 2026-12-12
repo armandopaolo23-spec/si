@@ -108,13 +108,60 @@ def test_las_notas_sueltas_cuentan_el_tiempo_en_pulsos():
     assert (nota.midi, nota.cuerda, nota.traste) == (47, 5, 2)
 
 
-def test_los_golpes_y_los_silencios_todavia_no_son_eventos():
-    """Calificar el rasgueo es la entrega siguiente."""
-    datos = pista_de(secciones=[{"nombre": "A",
-                                 "compases": [["Em"], ["-"]]}],
-                     rasgueo={"subdivision": 8, "golpes": ["D", "U"]})
-    pista = desde_dict(datos, CANCIONES)
-    assert [e.tipo for e in pista.eventos] == ["acorde"]
+def con_rasgueo(golpes, compases=(["Em"], ["-"])):
+    datos = pista_de(secciones=[{"nombre": "A", "compases": list(compases)}],
+                     rasgueo={"subdivision": 8, "golpes": golpes})
+    return desde_dict(datos, CANCIONES)
+
+
+def test_sin_rasgueo_el_acorde_se_verifica_en_su_comienzo():
+    acorde = desde_dict(pista_de(), CANCIONES).eventos[0]
+    assert (acorde.t, acorde.golpe) == (0.0, None)
+
+
+def test_el_acorde_se_verifica_en_su_primer_golpe_abajo_y_el_resto_son_golpes():
+    pista = con_rasgueo(["D", "U"])
+    acorde, *golpes = pista.eventos
+    assert (acorde.tipo, acorde.t, acorde.dur, acorde.golpe) == (
+        "acorde", 0.0, 4.0, "D")
+    assert [(g.tipo, g.t, g.golpe) for g in golpes] == [
+        ("golpe", 0.5, "U"), ("golpe", 1.0, "D"), ("golpe", 1.5, "U"),
+        ("golpe", 2.0, "D"), ("golpe", 2.5, "U"), ("golpe", 3.0, "D"),
+        ("golpe", 3.5, "U")]
+
+
+def test_en_un_compas_de_silencio_no_hay_golpes():
+    pista = con_rasgueo(["D", "U"])
+    assert max(e.t for e in pista.eventos) < 4.0
+    assert pista.duracion == 4.0
+
+
+def test_un_golpe_arriba_no_verifica_el_acorde_si_hay_uno_abajo_despues():
+    """Arriba se tocan solo las cuerdas agudas: en Em, 4 de 6 notas."""
+    pista = con_rasgueo(["-", "U", "D>", "U"])
+    golpe, acorde = pista.eventos[:2]
+    assert (golpe.tipo, golpe.t, golpe.golpe) == ("golpe", 0.5, "U")
+    # Termina donde termina su compas: lo que se corre es solo el ataque.
+    assert (acorde.t, acorde.dur, acorde.golpe) == (1.0, 3.0, "D>")
+
+
+def test_sin_golpes_abajo_el_acorde_se_verifica_en_el_primero_que_suena():
+    acorde = con_rasgueo(["-", "U"]).eventos[0]
+    assert (acorde.t, acorde.dur, acorde.golpe) == (0.5, 3.5, "U")
+
+
+def test_un_golpe_apagado_no_verifica_el_acorde():
+    pista = con_rasgueo(["X", "D", "Dx", "U"])
+    assert [(e.tipo, e.t, getattr(e, "golpe", None))
+            for e in pista.eventos[:4]] == [
+        ("golpe", 0.0, "X"), ("acorde", 0.5, "D"), ("golpe", 1.0, "Dx"),
+        ("golpe", 1.5, "U")]
+
+
+def test_un_tramo_sin_golpes_que_suenen_se_verifica_en_su_comienzo():
+    pista = con_rasgueo(["X"], compases=(["Em"],))
+    acorde = next(e for e in pista.eventos if e.tipo == "acorde")
+    assert (acorde.t, acorde.golpe) == (0.0, None)
 
 
 def test_sin_titulo_usa_el_de_la_cancion_o_el_archivo():
@@ -173,9 +220,19 @@ def test_el_ejercicio_de_em_am_y_b7():
     pista = cargar(EJERCICIO)
     acordes = [e for e in pista.eventos if e.tipo == "acorde"]
     notas = [e for e in pista.eventos if e.tipo == "nota"]
+    golpes = [e for e in pista.eventos if e.tipo == "golpe"]
     assert len(acordes) == 19
     assert [n.midi for n in notas] == [40, 47, 52, 55]
+    # 84 golpes en total; el primero de cada acorde va en el acorde.
+    assert len(golpes) == 84 - 19
     assert pista.duracion == pytest.approx(45.0)
+    assert [e.t for e in pista.eventos] == sorted(e.t for e in pista.eventos)
+    # En los cambios rapidos el segundo acorde del compas cae en el tiempo 3,
+    # que el rasgueo deja en pausa; despues viene un golpe arriba, y el
+    # acorde se verifica en el golpe abajo del tiempo 4.
+    assert all(a.golpe == "D" for a in acordes)
+    assert [a.t for a in acordes if a.t % 3] == [26.25, 29.25, 32.25, 35.25,
+                                                38.25]
     b7 = next(e for e in acordes if e.nombre == "B7")
     assert b7.forma == Forma(trastes=(None, 2, 1, 2, 0, 2),
                              dedos=(None, 2, 1, 3, None, 4))
