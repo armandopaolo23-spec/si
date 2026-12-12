@@ -228,8 +228,11 @@ def test_una_pista_de_acordes_tocada_entera_con_audio():
     assert resumen.extras == 0
 
 
-def test_un_rasgueo_no_entrega_pitch_pero_si_energias():
-    """Es la razon de existir de este modulo: YIN no sirve para un acorde."""
+def test_un_rasgueo_se_reconoce_por_sus_energias():
+    """Es la razon de existir de este modulo: YIN no sirve para un acorde. A
+    lo sumo encuentra la periodicidad de la tonica (Em repite con el periodo
+    de E2, que tiene a E3, B3 y E4 entre sus armonicos), y eso no dice que
+    acorde es."""
     muestras = int(3.0 * SR)
     x = rasgueada(EM, 0.5, muestras, semilla=3)
     x = (x + np.random.default_rng(1).normal(0, 0.0015, muestras)).astype(
@@ -240,6 +243,5 @@ def test_un_rasgueo_no_entrega_pitch_pero_si_energias():
         ataques += analizador.procesar(x[inicio:inicio + SALTO])
 
     assert len(ataques) == 1
-    assert ataques[0].nota is None          # YIN no encontro periodicidad
     assert ataques[0].energias is not None
     assert reconocer(ataques[0].energias, EM, nombre="Em").acertado

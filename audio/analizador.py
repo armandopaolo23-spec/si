@@ -60,6 +60,13 @@ REFRACTARIO_S = 0.11    # minimo entre dos ataques emitidos
 # muestras recien llegadas. Medido con pulsaciones sintetizadas (ver
 # tests/test_analizador.py), el sesgo es de poco mas de un salto.
 RETARDO_ONSET_S = 0.014
+# YIN no mira lo que suena por debajo de esta frecuencia. Con la guitarra
+# real, cada pulsacion de la primera cuerda (E4, 330 Hz) arranca con ~150 ms
+# en los que domina la resonancia del aire de la caja, a ~110.8 Hz: la mezcla
+# repite cada 1/110 s y YIN la leia como A2. Con una resonancia asi, B3 se lee
+# B2 y G3 se lee G2. Las cuerdas graves no pierden nada: YIN mide la
+# periodicidad de sus armonicos aunque falte el fundamental (ver audio/yin.py).
+CORTE_GRAVES_HZ = 200.0
 
 
 @dataclass(frozen=True)
@@ -135,6 +142,10 @@ class Analizador:
         self.fmax = fmax
 
         self._onset = onset or DetectorOnset(sr)
+        frecuencias = np.fft.rfftfreq(2 * marco, 1.0 / sr)
+        rampa = np.clip((frecuencias - 0.75 * CORTE_GRAVES_HZ)
+                        / (0.5 * CORTE_GRAVES_HZ), 0.0, 1.0)
+        self._ganancia_sin_graves = 0.5 - 0.5 * np.cos(np.pi * rampa)
         self._medidor = MedidorArmonico(sr)
         self._buffer = np.zeros(marco, dtype=np.float64)
         # Buffer aparte y mas largo para el analisis armonico del acorde.
@@ -197,7 +208,8 @@ class Analizador:
         # timestamp correcto.
         hubo_onset = (supera_umbral
                       and t_fin - self._t_ultimo_disparo >= self.refractario_s)
-        f0, confianza = yin(self._buffer, self.sr, self.fmin, self.fmax)
+        f0, confianza = yin(self._sin_graves(self._buffer), self.sr,
+                            self.fmin, self.fmax)
         valida = f0 is not None and confianza >= self.conf_minima
         self.ultimo_marco = MarcoAnalizado(t_fin, nivel, f0 or 0.0, confianza,
                                            flujo, umbral)
@@ -227,6 +239,18 @@ class Analizador:
                 ataques.extend(self._cerrar_pendiente())
 
         return ataques
+
+    def _sin_graves(self, marco):
+        """El marco sin lo que suena por debajo de CORTE_GRAVES_HZ.
+
+        Se filtra en frecuencia, con el marco completado con ceros para que
+        el final no se mezcle con el principio, y con una rampa de coseno
+        entre 0.75 y 1.25 veces el corte para no dejar ecos en el tiempo.
+        """
+        largo = 2 * len(marco)
+        espectro = np.fft.rfft(marco - marco.mean(), largo)
+        return np.fft.irfft(espectro * self._ganancia_sin_graves,
+                            largo)[:len(marco)]
 
     def _cerrar_pendiente(self):
         """Emite el ataque pendiente con lo que haya podido medir.

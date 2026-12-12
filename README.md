@@ -52,7 +52,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 587 pruebas, ~15 s
+python3 -m pytest tests/ -q          # 590 pruebas, ~15 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -96,6 +96,14 @@ final. Sirve para ver si la nota cambia mientras se mide:
    0.508  E4 (Mi4)      329.63     +0.0   1.00   0.0435       -      7.58      1.00     7.6x
           Hz por ventana: 330 330 329 330 330 330 330 330 330 330 330 330 330 330 330 330 330   nivel 0.044 -> 0.029
 ```
+
+Asi se vio que, con la guitarra real, la primera cuerda (E4) arrancaba con
+~150 ms de `110 110 110 ...` y recien al final `331`: es la resonancia del
+aire de la caja, que cada pulsacion excita y que el microfono de la laptop
+capta fuerte. E4 mezclado con 110 Hz repite cada 1/110 s, y salia como A2.
+Por eso YIN ya no mira lo que suena por debajo de 200 Hz
+(`CORTE_GRAVES_HZ` en `audio/analizador.py`); las cuerdas graves se siguen
+reconociendo por la periodicidad de sus armonicos.
 
 Con rasgueos no vale esa regla: un golpe sobre un acorde que todavia suena
 queda cerca del umbral. El acorde que sigue sonando mueve el flujo todo el

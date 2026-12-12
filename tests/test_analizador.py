@@ -204,6 +204,23 @@ def test_un_ataque_descartado_no_tapa_la_nota_siguiente():
         [nombre_midi(m) for m in CUERDAS_ESTANDAR]
 
 
+@pytest.mark.parametrize("midi", [64, 59, 55])     # E4, B3, G3
+def test_la_resonancia_de_la_caja_no_cambia_la_nota(midi):
+    """Cada pulsacion excita el aire de la caja, que resuena a ~110.8 Hz y
+    con el microfono de la laptop domina los primeros ~150 ms. E4 mezclado
+    con eso repite cada 1/110 s, y YIN lo leia como A2; B3 y G3 bajaban una
+    octava."""
+    x = np.random.default_rng(1).normal(0.0, 0.0012, int(1.5 * SR))
+    nota = pulsacion(midi_a_hz(midi), 1.0, semilla=3)
+    t = np.arange(len(nota)) / SR
+    caja = 0.15 * np.sin(2 * np.pi * 110.8 * t) * np.exp(-t / 0.15)
+    x[int(0.5 * SR):int(0.5 * SR) + len(nota)] += nota + caja
+
+    ataques, _ = analizar(x.astype(np.float32))
+
+    assert [a.nota.nombre for a in ataques] == [nombre_midi(midi)]
+
+
 def test_ataque_sin_pitch_claro_se_descarta_y_se_cuenta():
     """Un golpe en la caja de la guitarra no es una nota."""
     rng = np.random.default_rng(9)
