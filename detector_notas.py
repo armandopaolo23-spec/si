@@ -18,8 +18,10 @@ Cinco modos:
   acordes                Una etapa guiada por acorde: para cada rasgueo,
                          que diria el reconocedor de cada acorde indicado y
                          por que, y al final una tabla de lo que aceptaria
-                         el juego. Guarda las energias medidas (no el audio)
-                         para revisar el reconocedor con el microfono real.
+                         el juego. Guarda las energias medidas y el audio,
+                         para revisar el reconocedor con el microfono real
+                         y repetir el analisis con --repetir sin volver a
+                         tocar.
                          X como acorde es rasguear con las cuerdas apagadas:
                          mide lo que suena la caja sin ninguna nota.
 
@@ -41,6 +43,7 @@ Uso:
     python3 detector_notas.py --afinador        # modo afinador
     python3 detector_notas.py --acordes Em,Am,B7   # diagnostico de acordes
     python3 detector_notas.py --acordes X,C,G,Em,Am   # con cuerdas apagadas
+    python3 detector_notas.py --acordes C,G --repetir medicion_acordes.wav
     python3 detector_notas.py --rasgueo         # golpes abajo y arriba
     python3 detector_notas.py --rasgueo --repetir medicion_rasgueo.wav
     python3 detector_notas.py --dispositivo 3   # forzar un dispositivo
@@ -155,6 +158,7 @@ def traza_de_pitch(marcos, t_disparo, conf_minima):
 
 
 ARCHIVO_ACORDES = "medicion_acordes.json"
+ARCHIVO_ACORDES_AUDIO = "medicion_acordes.wav"
 # La etapa de rasguear con las cuerdas apagadas, como el golpe X de las
 # pistas. Sin notas, lo que queda es la resonancia de la caja: con la
 # guitarra medida, La2-La#2 sonaba casi tan fuerte como lo tocado en todos
@@ -195,12 +199,15 @@ def informe_acorde(energias, nombre, acordes):
 
 
 def modo_acordes(captura, analizador, nombres, segundos,
-                 ruta=ARCHIVO_ACORDES):
+                 ruta=ARCHIVO_ACORDES, ruta_audio=None):
     """Una etapa por acorde: cada golpe queda anotado con lo que se toco.
 
     Sin saber que acorde sono no se puede decir si el reconocedor acerto, y
-    eso es lo que hace falta para corregirlo.
+    eso es lo que hace falta para corregirlo. Con ruta_audio, el audio de la
+    medicion se guarda ahi: con las energias solas no se puede probar otra
+    forma de medirlas.
     """
+    captura = Grabacion(captura)
     acordes = acordes_a_comparar(nombres, cargar_canciones())
     pedidos = [nombre for nombre in nombres if nombre != APAGADO]
     print(f"Diagnostico de acordes. Una etapa de {segundos:g} s por acorde.")
@@ -242,6 +249,11 @@ def modo_acordes(captura, analizador, nombres, segundos,
     print()
     print(tabla_de_aceptados(medidos, nombres, pedidos, acordes))
     print(f"Energias guardadas en {ruta}")
+    if ruta_audio is not None:
+        guardar_wav(ruta_audio, captura.audio(), analizador.sr)
+        print(f"Audio guardado en {ruta_audio}; para repetir el analisis sin "
+              f"tocar: --acordes {','.join(nombres)} --segundos {segundos:g} "
+              f"--repetir {ruta_audio}")
     return len(medidos)
 
 
@@ -481,11 +493,39 @@ def guardar_wav(ruta, muestras, sr):
         archivo.writeframes(datos.tobytes())
 
 
+class Grabacion:
+    """Envuelve una captura y guarda todo lo que entrega.
+
+    Se guarda lo consumido y no lo que llego: lo que vaciar() tira entre
+    etapas no se analizo, y al repetir tiene que faltar igual para que las
+    etapas caigan en el mismo lugar.
+    """
+
+    def __init__(self, captura):
+        self._captura = captura
+        self._bloques = []
+
+    def vaciar(self):
+        return self._captura.vaciar()
+
+    def bloques(self):
+        for bloque in self._captura.bloques():
+            self._bloques.append(bloque)
+            yield bloque
+
+    def audio(self):
+        if not self._bloques:
+            return np.zeros(0, dtype=np.float32)
+        return np.concatenate(self._bloques)
+
+
 class CapturaArchivo:
-    """Entrega un .wav grabado por --rasgueo como si fuera el microfono.
+    """Entrega un .wav grabado por --rasgueo o --acordes como si fuera el
+    microfono.
 
     Asi un ajuste nuevo del detector se prueba sobre los mismos golpes, sin
-    volver a tocar.
+    volver a tocar. Como el microfono, cada llamada a bloques() sigue donde
+    quedo la anterior: --acordes la llama una vez por etapa.
     """
 
     def __init__(self, ruta):
@@ -495,6 +535,7 @@ class CapturaArchivo:
             self.sr = archivo.getframerate()
             datos = archivo.readframes(archivo.getnframes())
         self._x = np.frombuffer(datos, dtype="<i2").astype(np.float32) / 32768
+        self._posicion = 0
         self.descartes = 0
         self.avisos = []
 
@@ -508,7 +549,9 @@ class CapturaArchivo:
         return 0
 
     def bloques(self):
-        for inicio in range(0, len(self._x), BLOQUE):
+        while self._posicion < len(self._x):
+            inicio = self._posicion
+            self._posicion += BLOQUE
             yield self._x[inicio:inicio + BLOQUE]
 
 
@@ -641,8 +684,8 @@ def main():
     ap.add_argument("--rasgueo", action="store_true",
                     help="golpes guiados abajo y arriba, con varios ajustes")
     ap.add_argument("--repetir", default=None, metavar="ARCHIVO",
-                    help="analizar un .wav guardado por --rasgueo en vez del "
-                         "microfono")
+                    help="analizar un .wav guardado por --rasgueo o "
+                         "--acordes en vez del microfono")
     ap.add_argument("--acordes", default=None,
                     help="diagnostico de acordes, por ejemplo Em,Am,B7")
     ap.add_argument("--detalle", action="store_true",
@@ -677,9 +720,11 @@ def main():
                         captura, analizador,
                         ruta_audio=None if args.repetir else ARCHIVO_RASGUEO)
                 elif args.acordes:
-                    total = modo_acordes(captura, analizador,
-                                         args.acordes.split(","),
-                                         args.segundos)
+                    total = modo_acordes(
+                        captura, analizador, args.acordes.split(","),
+                        args.segundos,
+                        ruta_audio=None if args.repetir
+                        else ARCHIVO_ACORDES_AUDIO)
                 else:
                     total = modo_ataques(captura, analizador, args.detalle)
             except KeyboardInterrupt:

@@ -116,3 +116,28 @@ def test_la_etapa_x_mide_las_cuerdas_apagadas(tmp_path, capsys):
     guardado = json.loads(ruta.read_text(encoding="utf-8"))
     assert list(guardado["acordes"]) == ["Em"]
     assert [g["tocado"] for g in guardado["golpes"]] == ["X", "Em"]
+
+
+def test_el_audio_guardado_repite_la_misma_medicion(tmp_path, capsys):
+    """Con --repetir, cada etapa tiene que caer sobre el mismo audio que al
+    tocar: si el archivo volviera al principio en cada etapa, Am se
+    juzgaria sobre los golpes de Em."""
+    from detector_notas import CapturaArchivo
+    acordes = acordes_a_comparar(["Em", "Am"], cargar_canciones())
+    x = rasgueos_en([(5.0, acordes["Em"]), (12.5, acordes["Am"])], 16.0)
+    tocado, repetido = tmp_path / "tocado.json", tmp_path / "repetido.json"
+    audio = tmp_path / "medicion.wav"
+
+    modo_acordes(CapturaFalsa(x), Analizador(), ["Em", "Am"], 4.0, tocado,
+                 ruta_audio=audio)
+    with CapturaArchivo(audio) as captura:
+        modo_acordes(captura, Analizador(sr=captura.sr), ["Em", "Am"], 4.0,
+                     repetido)
+
+    assert "--repetir" in capsys.readouterr().out
+    golpes = [json.loads(r.read_text(encoding="utf-8"))["golpes"]
+              for r in (tocado, repetido)]
+    assert [g["tocado"] for g in golpes[1]] == ["Em", "Am"]
+    for antes, despues in zip(*golpes):
+        assert np.allclose(antes["energias"], despues["energias"], rtol=1e-2,
+                           atol=1e-2)
