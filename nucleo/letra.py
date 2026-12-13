@@ -24,7 +24,8 @@ import pathlib
 import re
 from dataclasses import dataclass, replace
 
-CARPETA = "letras"
+# Una sola carpeta para la letra de todas las pistas, esten donde esten.
+CARPETA = pathlib.Path("pistas/letras")
 
 # Un nombre de acorde: Em, F#m, Bb7, Cmaj7, Asus4, D/F#...
 _ACORDE = re.compile(r"[A-G][#b]?(m|maj|min|dim|aug|sus|add|M|\d)*"
@@ -48,10 +49,9 @@ class LineaLetra:
         return self.marcas[0][0]
 
 
-def ruta_de_letra(ruta_pista):
+def ruta_de_letra(ruta_pista, carpeta=CARPETA):
     """Donde se busca la letra de una pista: pistas/letras/<nombre>.txt."""
-    ruta = pathlib.Path(ruta_pista)
-    return ruta.parent / CARPETA / (ruta.stem + ".txt")
+    return pathlib.Path(carpeta) / (pathlib.Path(ruta_pista).stem + ".txt")
 
 
 def _acordes_de(linea):
@@ -71,7 +71,8 @@ def _instrumental(linea):
     """
     tokens = linea.rsplit(":", 1)[-1].split()
     vueltas = 1
-    if tokens and re.fullmatch(r"[xX]\d+", tokens[-1]):
+    # Una o dos cifras: "Dm x57765" es una digitacion, no 57765 vueltas.
+    if tokens and re.fullmatch(r"[xX][1-9]\d?", tokens[-1]):
         vueltas = int(tokens.pop()[1:])
     nombres = [t for t in tokens
                if t not in ("-", "|") and not re.fullmatch(r"\d+/\d+", t)]
@@ -137,12 +138,12 @@ def alinear(pares, pista):
     return tuple(lineas), perdidas
 
 
-def agregar(pista, ruta_pista):
+def agregar(pista, ruta_pista, carpeta=CARPETA):
     """(pista con su letra, lineas que no se pudieron ubicar).
 
     Sin archivo de letra la pista queda igual.
     """
-    ruta = ruta_de_letra(ruta_pista)
+    ruta = ruta_de_letra(ruta_pista, carpeta)
     if not ruta.is_file():
         return pista, []
     lineas, perdidas = alinear(leer(ruta.read_text(encoding="utf-8")), pista)

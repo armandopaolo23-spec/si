@@ -1,0 +1,15 @@
+{
+  "cancion_id": 28,
+  "titulo": "Ebrio de amor, de Valentín Elizalde",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["F"], ["A#"], ["C"], ["F"], ["A#"], ["C"], ["F"], ["A#"],
+        ["C"], ["Am"], ["Dm"], ["Gm"], ["C"], ["F"], ["F"], ["A#"],
+        ["C"], ["F"], ["A#"], ["C"], ["F"], ["A#"], ["C"], ["Am"],
+        ["Dm"], ["Gm"], ["C"], ["F"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

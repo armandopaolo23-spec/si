@@ -1,0 +1,16 @@
+{
+  "cancion_id": 52,
+  "titulo": "Piel canela, de Los Panchos",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["Em"], ["A7"], ["D"], ["Bm7"], ["Em"], ["A7"], ["D"], ["F#"],
+        ["Bm7"], ["E7"], ["A7"], ["Em"], ["A7"], ["D"], ["Bm7"], ["Em"],
+        ["A7"], ["D"], ["F#"], ["Bm7"], ["E7"], ["A7"], ["Em"], ["A7"],
+        ["D"], ["Em"], ["A7"], ["D"], ["B7"], ["Em"], ["Gm"], ["Em"],
+        ["A7"], ["D"], ["Em"], ["A7"], ["D"]
+    ]}
+  ],
+  "rasgueo": 0
+}

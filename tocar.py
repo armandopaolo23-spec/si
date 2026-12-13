@@ -13,9 +13,10 @@ Uso:
     python3 tocar.py --umbral 0.004        # el que sugiera --calibrar
     python3 tocar.py --vista 2.0           # segundos de pista en pantalla
 
-Las pistas salen de tres lugares: pistas/ejercicios/ (los ejercicios del
-juego), pistas/ (las escritas por compases, ver FORMATO.md) y
-pistas/generadas/ (las de generar_pista.py). Si hay un archivo
+Las pistas salen de cuatro lugares: pistas/ejercicios/ (los ejercicios del
+juego), pistas/ (las escritas por compases, ver FORMATO.md),
+pistas/canciones/ (las canciones de canciones.json) y pistas/generadas/
+(las de generar_pista.py). Si hay un archivo
 pistas/letras/<nombre de la pista>.txt, la pista se juega con karaoke
 (ver nucleo/letra.py).
 
@@ -50,10 +51,11 @@ from nucleo.pista import PistaInvalida
 def rutas_de_pistas(argumentos):
     if argumentos:
         return argumentos
-    # Primero los ejercicios del juego, despues las pistas por compases y al
-    # final las que haya hecho generar_pista.py.
+    # Primero los ejercicios del juego, despues las pistas por compases, las
+    # canciones y al final las que haya hecho generar_pista.py.
     encontradas = (sorted(glob.glob("pistas/ejercicios/*.json"))
                    + sorted(glob.glob("pistas/*.json"))
+                   + sorted(glob.glob("pistas/canciones/*.json"))
                    + sorted(glob.glob("pistas/generadas/*.json")))
     if not encontradas:
         raise SystemExit("No hay pistas en pistas/. Indica los archivos a mano.")

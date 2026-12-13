@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 767 pruebas, ~60 s
+python3 -m pytest tests/ -q          # 816 pruebas, ~45 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -548,7 +548,7 @@ puerta.
 
 ## Como verificar la cancion: "Complice eterno" con karaoke
 
-`pistas/complice-eterno.json` es la cancion de Glup! con los acordes de
+`pistas/canciones/complice-eterno.json` es la cancion de Glup! con los acordes de
 LaCuerda: D, A, Bm, Em, G y Gm, un acorde por compas, a 70 bpm. Bm y Gm
 salen de canciones.json con cejilla (x24432 y 355333). El rasgueo es el
 clasico de balada, D - D U - U D U en corcheas: no encontre publicado el
@@ -577,6 +577,37 @@ ocupa los suyos para que el coro no caiga encima del solo. Abajo de la
 pantalla va la linea que se canta, celeste hasta donde va, y debajo la que
 sigue. Si alguna linea no se pudo ubicar, tocar.py lo dice al arrancar.
 Cualquier pista puede tener karaoke: pistas/letras/<nombre de la pista>.txt.
+
+## Las canciones de canciones.json
+
+`pistas/canciones/` tiene 52 canciones mas, armadas con los acordes de su
+pagina de Ultimate Guitar (el link `letra_con_acordes` de canciones.json),
+leidos con el mismo lector que el karaoke: cada linea de acordes en orden,
+un acorde por compas, y las partes sin letra con sus repeticiones. Faltan
+las 8 que no tienen link y "Conflicto de amor", cuya pagina ya no existe.
+En "Y solo se me ocurre amarte" el F#m7/E va como F#m7, que es el que esta
+en canciones.json.
+
+Lo que es aproximado:
+
+- Un acorde por compas. La pagina dice en que silaba cambia, no cuanto
+  dura; en modo espera no importa, en modo ritmo algun cambio puede caer
+  antes o despues que en la grabacion.
+- 70 bpm como maximo, para aprender. Las que traen rasgueo en
+  canciones.json lo usan (y su compas si es de 3 o 6); las demas, el
+  clasico D - D U - U D U.
+
+Tocadas con rasgueos simulados perfectos se aceptan 3828 de 3933 acordes
+(97.3%). Lo que falla es siempre un acorde contra otro casi igual de la
+misma cancion: G contra Gmaj7, E contra E9, F7 contra F9, Bb contra
+Ebmmaj13. Difieren en una nota vecina de un armonico de las otras, y el
+reconocedor no los separa. Pasa en 7 canciones: A Kiss to Build a Dream
+On, Ain't Nobody Else Like You, Algo contigo (Rita Payes), As the World
+Caves In, Harvey, Lo hice te deje y That's Life.
+
+Para el karaoke, la letra va con el nombre del archivo de la pista: la de
+`pistas/canciones/beso-de-josean-log.json` en
+`pistas/letras/beso-de-josean-log.txt`.
 
 ## Estructura
 
@@ -610,7 +641,7 @@ juego/
 pistas/
   ejercicio-em-am-b7.json      por compases (FORMATO.md)
   rasgueo-*.json               cuatro pistas cortas para practicar el rasgueo
-  complice-eterno.json         la cancion de Glup!
+  canciones/                   53 canciones, una por archivo
   letras/                      la letra de cada cancion (no se sube)
   ejercicios/
     01_cuerdas_al_aire.json    seis cuerdas al aire, una cada 2.5 s

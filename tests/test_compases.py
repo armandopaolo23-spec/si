@@ -256,3 +256,9 @@ def test_todas_las_posiciones_de_la_base_se_pueden_dibujar():
             assert any(t is not None for t in forma.trastes)
             for cejilla in forma.cejillas:
                 assert 1 <= cejilla.desde <= cejilla.hasta <= 6
+
+
+@pytest.mark.parametrize("ruta", sorted(glob.glob("pistas/canciones/*.json")))
+def test_cada_cancion_carga_con_sus_acordes(ruta):
+    pista = cargar(ruta)
+    assert any(evento.tipo == "acorde" for evento in pista.eventos)

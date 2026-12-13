@@ -1,0 +1,24 @@
+{
+  "cancion_id": 1,
+  "titulo": "19, con Gustavo Cerati",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["C#m"], ["C#mmaj7/C"], ["C#m7/B"], ["C#m6/A#"], ["A"], ["Am"], ["G#m"], ["G#mmaj7/G"],
+        ["G#m7/F#"], ["G#m6/F"], ["E"], ["A"], ["A6"], ["E"], ["A"], ["Asus2"],
+        ["E"], ["E6"], ["E"], ["Amaj7"], ["A"], ["E"], ["E6"], ["E"],
+        ["Amaj7"], ["A"], ["Asus2"], ["E"], ["E6"], ["E"], ["Amaj7"], ["A"],
+        ["Asus2"], ["E"], ["E6"], ["E"], ["Amaj7"], ["A"], ["Bm6"], ["C#m"],
+        ["D"], ["C#m"], ["Am"], ["E"], ["Amaj7"], ["E"], ["Amaj7"], ["E"],
+        ["Amaj7"], ["A"], ["Asus2"], ["E"], ["Amaj7"], ["A"], ["Bm6"], ["C#m"],
+        ["D"], ["C#m"], ["F#"], ["C#m"], ["A"], ["Am"], ["A"], ["Asus2"],
+        ["E"], ["E6"], ["E"], ["Amaj7"], ["A"], ["E"], ["E6"], ["E"],
+        ["Amaj7"], ["A"], ["Bm6"], ["C#m"], ["D"], ["C#m"], ["F#"], ["C#m"],
+        ["F#"], ["E"], ["C#m"], ["F#"], ["C#m"], ["D#"], ["E"], ["F#"],
+        ["A"], ["Am"], ["E"], ["Amaj7"], ["E"], ["Amaj7"], ["E"], ["Amaj7"],
+        ["E"], ["Amaj7"], ["Emaj7"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

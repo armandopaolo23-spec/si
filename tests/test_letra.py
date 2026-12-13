@@ -48,6 +48,11 @@ def test_un_solo_escrito_en_una_linea_ocupa_sus_acordes():
     assert pares == [([(0, "G"), (0, "Em"), (0, "G"), (0, "Em")], "")]
 
 
+def test_una_digitacion_no_es_una_repeticion():
+    # Las paginas de acordes listan las posiciones: "Dm x57765".
+    assert letra.leer("Dm   x57765\n") == []
+
+
 def test_una_linea_de_acordes_sin_letra_queda_vacia():
     pares = letra.leer("Am  E\n\n Am\nHola\n")
     assert pares == [([(0, "Am"), (4, "E")], ""), ([(1, "Am")], "Hola")]
@@ -104,14 +109,13 @@ def test_entre_lineas_solo_se_anuncia_la_que_viene():
     assert siguiente is lineas[2]
 
 
-def test_la_letra_se_busca_en_la_carpeta_letras(tmp_path):
-    ruta = tmp_path / "cancion.json"
+def test_la_letra_se_busca_por_el_nombre_de_la_pista(tmp_path):
+    ruta = "pistas/canciones/cancion.json"
     pista = pista_con("G", "D")
-    assert letra.agregar(pista, ruta) == (pista, [])
+    assert letra.agregar(pista, ruta, tmp_path) == (pista, [])
 
-    (tmp_path / "letras").mkdir()
-    (tmp_path / "letras" / "cancion.txt").write_text(
-        "G    D\nuna linea\n", encoding="utf-8")
-    con_letra, perdidas = letra.agregar(pista, ruta)
+    (tmp_path / "cancion.txt").write_text("G    D\nuna linea\n",
+                                          encoding="utf-8")
+    con_letra, perdidas = letra.agregar(pista, ruta, tmp_path)
     assert [linea.texto for linea in con_letra.letra] == ["una linea"]
     assert perdidas == []
