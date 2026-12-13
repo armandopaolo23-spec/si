@@ -32,7 +32,7 @@ llego la deteccion, unos 200 ms despues: si no, todos los golpes que vienen
 detras quedarian adelantados respecto de quien los toca a ritmo.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from audio.notas import hz_a_nota
 from juego.ajustes import FILAS, Ajustes, cambiar, con_valor
@@ -220,6 +220,22 @@ class Sesion:
     def _con_puerta_sugerida(self):
         return con_valor(self.ajustes, "umbral_ruido",
                          self.escucha.puerta.umbral)
+
+    def medir_resonancias(self):
+        if self.estado == CALIBRACION:
+            self.escucha.medir_resonancias()
+
+    def aplicar_resonancias(self):
+        """Usa las resonancias que encontro la medicion, aunque no haya
+        ninguna: medir otra vez es la forma de borrar las de antes."""
+        if self.estado == CALIBRACION and self.escucha.resonancias is not None:
+            self.ajustes = replace(self.ajustes,
+                                   resonancias=self.escucha.resonancias)
+
+    @property
+    def resonancias_aplicadas(self):
+        return (self.escucha.resonancias is not None
+                and self.escucha.resonancias == self.ajustes.resonancias)
 
     # --------------------------------------------------------------- jugando
 

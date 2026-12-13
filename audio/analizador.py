@@ -80,6 +80,9 @@ class Ataque:
     f0: float = None
     confianza: float = 0.0
     energias: object = None   # energia por semitono, o None si no alcanzo
+    # Los picos del espectro de esa misma ventana, (hz, magnitud): con ellos
+    # la calibracion encuentra las resonancias de la caja.
+    picos: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -119,7 +122,8 @@ class Analizador:
                  saltos_espera=SALTOS_ESPERA, saltos_pitch=SALTOS_PITCH,
                  saltos_vida=SALTOS_VIDA, saltos_acorde=SALTOS_ACORDE,
                  refractario_s=REFRACTARIO_S, onset=None,
-                 retardo_onset_s=RETARDO_ONSET_S, fmin=FMIN, fmax=FMAX):
+                 retardo_onset_s=RETARDO_ONSET_S, fmin=FMIN, fmax=FMAX,
+                 resonancias=()):
         self.sr = sr
         self.marco = marco
         self.salto = salto
@@ -135,7 +139,7 @@ class Analizador:
         self.fmax = fmax
 
         self._onset = onset or DetectorOnset(sr)
-        self._medidor = MedidorArmonico(sr)
+        self._medidor = MedidorArmonico(sr, resonancias=resonancias)
         self._buffer = np.zeros(marco, dtype=np.float64)
         # Buffer aparte y mas largo para el analisis armonico del acorde.
         self._buffer_acorde = np.zeros(self._medidor.marco, dtype=np.float64)
@@ -175,6 +179,15 @@ class Analizador:
     def t_actual(self):
         """Segundos de audio consumidos."""
         return self._muestras / self.sr
+
+    @property
+    def resonancias(self):
+        """Frecuencias de la caja que no cuentan como nota (ver croma.py)."""
+        return self._medidor.resonancias
+
+    @resonancias.setter
+    def resonancias(self, valor):
+        self._medidor.resonancias = tuple(valor)
 
     # -------------------------------------------------------------- interno
 
@@ -239,9 +252,9 @@ class Analizador:
         if pendiente is None:
             return []
 
-        energias = None
+        energias, picos = None, ()
         if pendiente.vida >= self.saltos_acorde:
-            energias = self._medidor.energia_por_nota(self._buffer_acorde)
+            energias, picos = self._medidor.medir(self._buffer_acorde)
 
         f0 = confianza = nota = None
         if pendiente.lecturas:
@@ -262,4 +275,4 @@ class Analizador:
         return [Ataque(t=pendiente.t, nivel=pendiente.nivel,
                        flujo=pendiente.flujo, umbral=pendiente.umbral,
                        nota=nota, f0=f0, confianza=confianza or 0.0,
-                       energias=energias)]
+                       energias=energias, picos=picos)]

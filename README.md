@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 730 pruebas, ~60 s
+python3 -m pytest tests/ -q          # 750 pruebas, ~60 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -519,6 +519,13 @@ S mide la sala igual que `detector_notas.py --calibrar`: 3 s de silencio y
 etapa para que no cuente el clic de la tecla. Sugiere una puerta y dice
 cuanto se separa la guitarra del ruido; la puerta se cambia recien con
 Enter, nunca sola.
+
+R mide las resonancias de la caja: 8 s rasgueando con la mano izquierda
+apoyada sobre las cuerdas, sin pisarlas. Lo que suena en casi todos los
+golpes (al menos 4) es la caja; Enter lo guarda en `ajustes.json` como
+`resonancias`, y desde ahi el reconocedor no toma esos picos como notas.
+Con la guitarra medida ayuda poco (ver `audio/croma.py`): las resonancias
+caen a menos de un semitono de La2 y La3.
 
 Para probarlo con la guitarra: abrir la calibracion, tocar cada cuerda al
 aire y ver que se encienda la que corresponde; despues S, medir, y Enter si

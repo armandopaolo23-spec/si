@@ -10,7 +10,8 @@ import pygame
 
 from audio.notas import nombre_midi
 from juego.ajustes import FILAS, POR_DEFECTO
-from juego.escucha import GUITARRA, posicion_nivel
+from audio.calibracion import GOLPES_PARA_RESONANCIAS
+from juego.escucha import APAGADAS, GUITARRA, posicion_nivel
 from juego.geometria import (MARGEN_SALIDA_S, digitacion_de_acorde,
                              digitacion_de_nota, indice_carril,
                              posicion_relativa, tablatura)
@@ -225,13 +226,14 @@ class Renderizador:
         escucha = sesion.escucha
         self._texto("Calibracion", (MARGEN_LATERAL, 50), self.fuente_titulo)
         self._texto("Toca y mira que escucha. S mide el ruido de la sala, "
-                    "Esc vuelve al menu.",
+                    "R las resonancias, Esc vuelve al menu.",
                     (MARGEN_LATERAL, 98), self.fuente_chica, TEXTO_TENUE)
         self._medidor(escucha, sesion.ajustes.umbral_ruido, 132)
         self._afinador(escucha, sesion.ajustes.tolerancia_cents, 200)
         self._cuerdas_al_aire(escucha, sesion.ajustes.tolerancia_cents, 300)
         self._golpe_oido(escucha, 392)
         self._medicion(sesion, 456)
+        self._resonancias(sesion, self.alto - 64)
 
     def _medidor(self, escucha, umbral, y):
         """Nivel de entrada en vivo, con la puerta de ruido marcada."""
@@ -331,7 +333,10 @@ class Renderizador:
         escucha = sesion.escucha
         medicion = escucha.medicion
         if medicion is not None:
-            if medicion.etapa == GUITARRA:
+            if medicion.etapa == APAGADAS:
+                texto = ("Apoya la mano izquierda sobre todas las cuerdas y "
+                         "rasguea, varias veces")
+            elif medicion.etapa == GUITARRA:
                 texto = "Ahora toca cuerdas al aire, una tras otra"
             else:
                 texto = "Silencio: apoya la guitarra y no toques nada"
@@ -357,6 +362,38 @@ class Renderizador:
                 self._texto(linea, (MARGEN_LATERAL, y), self.fuente_chica,
                             AMBAR)
                 y += 22
+
+    def _resonancias(self, sesion, y):
+        """Las resonancias de la caja: las que se usan o las que se midieron."""
+        escucha = sesion.escucha
+        if escucha.medicion is not None:
+            return
+        en_uso = sesion.ajustes.resonancias
+        if escucha.golpes_apagados is None:
+            texto = ("R mide las resonancias de la caja: 8 s rasgueando con "
+                     "las cuerdas apagadas.")
+            if en_uso:
+                texto = f"Resonancias en uso: {_hz(en_uso)}. " + texto
+            color = TEXTO_TENUE
+        elif escucha.resonancias is None:
+            texto = (f"Solo {_plural(escucha.golpes_apagados, 'golpe')}: "
+                     f"hacen falta {GOLPES_PARA_RESONANCIAS}. R para repetir.")
+            color = AMBAR
+        else:
+            encontradas = (f"Resonancias de la caja: {_hz(escucha.resonancias)}"
+                           if escucha.resonancias
+                           else "No se encontro ninguna resonancia")
+            estado = ("Ya es lo que se usa." if sesion.resonancias_aplicadas
+                      else "Enter lo usa y lo guarda.")
+            texto = (f"{encontradas} ({escucha.golpes_apagados} golpes). "
+                     f"{estado}")
+            color = TEXTO if sesion.resonancias_aplicadas else ACENTO
+        y_linea = y
+        for linea in _envolver(texto, self.fuente_chica,
+                               self.ancho - 2 * MARGEN_LATERAL):
+            self._texto(linea, (MARGEN_LATERAL, y_linea), self.fuente_chica,
+                        color)
+            y_linea += 22
 
     def _pistas_visibles(self):
         """Cuantas filas del menu entran, dejando lugar para el aviso de abajo."""
@@ -859,6 +896,14 @@ def _envolver(cadena, fuente, ancho_maximo):
     if actual:
         renglones.append(actual)
     return renglones
+
+
+def _hz(frecuencias):
+    """"115.5 y 216 Hz"."""
+    textos = [f"{hz:g}" for hz in frecuencias]
+    if len(textos) > 1:
+        textos = [", ".join(textos[:-1]), textos[-1]]
+    return " y ".join(textos) + " Hz"
 
 
 def _plural(cantidad, singular):

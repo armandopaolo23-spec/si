@@ -5,7 +5,7 @@ import pytest
 from audio.analizador import CONF_MINIMA, MarcoAnalizado
 from audio.calibracion import estadisticas, sugerir_puerta
 from audio.notas import midi_a_hz
-from juego.escucha import (DURACION_S, GUITARRA, NIVEL_MAXIMO, NIVEL_MINIMO,
+from juego.escucha import (APAGADAS, DURACION_S, GUITARRA, NIVEL_MAXIMO, NIVEL_MINIMO,
                            PREPARACION_S, SILENCIO, Escucha, cuerda_al_aire,
                            posicion_nivel)
 from nucleo.acordes import ACORDES_ABIERTOS
@@ -15,9 +15,11 @@ PASO = 0.02          # segundos entre marco y marco, como a 50 cuadros/s
 
 
 class AtaqueFalso:
-    def __init__(self, f0=None, energias=None):
+    def __init__(self, f0=None, energias=None, t=0.0, picos=()):
         self.f0 = f0
         self.energias = energias
+        self.t = t
+        self.picos = picos
 
 
 class Reloj:
@@ -207,3 +209,38 @@ def test_reiniciar_deja_todo_como_al_entrar(escucha):
     # Despues de reiniciar acepta marcos de un reloj que empieza de nuevo.
     escucha.oir(Reloj().marco(midi=45), umbral_ruido=0.003)
     assert escucha.afinador.nombre == "A2"
+
+
+def apagadas(escucha, reloj, golpes):
+    """Mide con las cuerdas apagadas, con un golpe cada medio segundo."""
+    escucha.medir_resonancias()
+    picos = ((115.5, 1.0), (216.0, 0.6))
+    siguiente = None
+    while escucha.medicion is not None:
+        marco = reloj.marco()
+        if siguiente is None:
+            siguiente = marco.t + PREPARACION_S + 0.1
+        ataques = ()
+        if golpes and marco.t >= siguiente:
+            ataques = (AtaqueFalso(energias=energias_de((40,)), t=marco.t,
+                                   picos=picos),)
+            golpes -= 1
+            siguiente += 0.5
+        escucha.oir(marco, ataques)
+    assert escucha.medicion is None
+
+
+def test_las_cuerdas_apagadas_dan_las_resonancias(escucha):
+    reloj = Reloj()
+    escucha.medir_resonancias()
+    escucha.oir(reloj.marco())
+    assert escucha.medicion.etapa == APAGADAS
+    apagadas(escucha, reloj, 6)
+    assert escucha.golpes_apagados == 6
+    assert escucha.resonancias == pytest.approx((115.5, 216.0))
+
+
+def test_con_pocos_golpes_no_hay_resonancias_que_aplicar(escucha):
+    apagadas(escucha, Reloj(), 2)
+    assert escucha.golpes_apagados == 2
+    assert escucha.resonancias is None

@@ -20,7 +20,9 @@ def test_por_defecto_son_los_del_motor():
 
 
 def test_cada_ajuste_tiene_su_fila_en_la_pantalla():
-    assert [fila.campo for fila in FILAS] == [c.name for c in fields(Ajustes)]
+    """Menos las resonancias, que las mide la calibracion."""
+    assert [fila.campo for fila in FILAS] == [
+        c.name for c in fields(Ajustes) if c.name != "resonancias"]
 
 
 @pytest.mark.parametrize("fila", FILAS, ids=lambda fila: fila.campo)
@@ -171,3 +173,18 @@ def test_sin_opciones_queda_lo_guardado():
         umbral=None, tolerancia_ms=None, tolerancia_cents=None,
         desfase_ms=None, desfase_acorde_ms=None, espera_ms=None)
     assert ajustes_de(opciones, guardados) == guardados
+
+
+def test_las_resonancias_se_guardan_y_se_leen(tmp_path):
+    ruta = tmp_path / "ajustes.json"
+    ajustes = Ajustes(resonancias=(115.5, 216.0))
+    guardar(ajustes, ruta)
+    assert leer(ruta) == (ajustes, ())
+
+
+def test_unas_resonancias_raras_se_ignoran_con_aviso(tmp_path):
+    ruta = tmp_path / "ajustes.json"
+    ruta.write_text('{"resonancias": [115.5, "mucho"]}', encoding="utf-8")
+    ajustes, avisos = leer(ruta)
+    assert ajustes.resonancias == ()
+    assert "resonancias" in avisos[0]

@@ -91,6 +91,29 @@ def test_la_calibracion_se_abre_y_escucha(tmp_path, monkeypatch):
     assert analizador.t_actual > 0
 
 
+def test_las_resonancias_medidas_llegan_al_analizador_y_se_guardan(
+        tmp_path, monkeypatch):
+    """C abre la calibracion, R mide y Enter usa lo medido. La medicion se
+    reemplaza: la captura falsa no tiene golpes con que medir."""
+    from juego.escucha import Escucha
+
+    def medir_al_instante(escucha):
+        escucha.resonancias, escucha.golpes_apagados = (115.5, 216.0), 6
+    monkeypatch.setattr(Escucha, "medir_resonancias", medir_al_instante)
+    ruta = tmp_path / "ajustes.json"
+    analizador, sesion = jugar([pygame.K_c, pygame.K_r, pygame.K_RETURN],
+                               Ajustes(), ruta, monkeypatch)
+    assert analizador.resonancias == (115.5, 216.0)
+    assert leer(ruta)[0].resonancias == (115.5, 216.0)
+
+
+def test_las_resonancias_guardadas_se_usan_desde_el_principio(tmp_path,
+                                                             monkeypatch):
+    analizador, _ = jugar([], Ajustes(resonancias=(115.5,)),
+                          tmp_path / "a.json", monkeypatch)
+    assert analizador.resonancias == (115.5,)
+
+
 def test_desde_los_resultados_d_guarda_el_desfase(tmp_path, monkeypatch):
     ruta = tmp_path / "ajustes.json"
     monkeypatch.setattr(aplicacion, "Captura", CapturaFalsa)

@@ -456,6 +456,28 @@ def test_los_resultados_cuentan_los_intentos(pantalla):
     assert pinto_algo(pantalla)
 
 
+def test_las_resonancias_se_dibujan_en_cada_momento(pantalla, pistas):
+    """Sin medir, midiendo, con pocos golpes, encontradas y ya aplicadas."""
+    from audio.analizador import MarcoAnalizado
+    from juego.ajustes import Ajustes
+    sesion = Sesion(pistas, Ajustes(resonancias=(115.5,)))
+    sesion.abrir_calibracion()
+    renderizador = Renderizador(pantalla)
+    renderizador.dibujar(sesion)
+    sesion.medir_resonancias()
+    sesion.avanzar(1.0, (), MarcoAnalizado(1.0, 0.01, 0.0, 0.0, 0.0, 0.0))
+    renderizador.dibujar(sesion)
+    escucha = sesion.escucha
+    escucha._etapa = None
+    for resonancias, golpes in ((None, 2), ((), 6), ((115.5, 216.0), 6)):
+        escucha.resonancias, escucha.golpes_apagados = resonancias, golpes
+        renderizador.dibujar(sesion)
+        assert pinto_algo(pantalla)
+    sesion.aplicar_resonancias()
+    renderizador.dibujar(sesion)
+    assert sesion.resonancias_aplicadas
+
+
 def test_cada_ajuste_se_dibuja_elegido(pantalla, pistas):
     from juego.ajustes import FILAS
     sesion = Sesion(pistas)

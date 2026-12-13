@@ -685,6 +685,31 @@ def test_sin_medicion_no_hay_puerta_que_aplicar():
     assert not s.puerta_aplicada
 
 
+def test_las_resonancias_medidas_se_usan_solo_al_pedirlo():
+    s = sesion()
+    s.abrir_calibracion()
+    s.escucha.resonancias = (115.5, 216.0)       # lo que dejo la medicion
+    assert not s.resonancias_aplicadas
+    s.aplicar_resonancias()
+    assert s.ajustes.resonancias == (115.5, 216.0)
+    assert s.resonancias_aplicadas
+
+
+def test_medir_sin_encontrar_ninguna_borra_las_de_antes():
+    s = sesion(ajustes=Ajustes(resonancias=(115.5,)))
+    s.abrir_calibracion()
+    s.escucha.resonancias = ()
+    s.aplicar_resonancias()
+    assert s.ajustes.resonancias == ()
+
+
+def test_sin_medicion_no_hay_resonancias_que_aplicar():
+    s = sesion(ajustes=Ajustes(resonancias=(115.5,)))
+    s.abrir_calibracion()
+    s.aplicar_resonancias()
+    assert s.ajustes.resonancias == (115.5,)
+
+
 # ---------------------------------------------------- desfase desde resultados
 
 def test_el_desfase_sugerido_se_pone_en_los_ajustes():

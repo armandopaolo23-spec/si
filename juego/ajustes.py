@@ -28,6 +28,10 @@ class Ajustes:
     umbral_ruido: float = UMBRAL_RUIDO
     desfase_notas_ms: float = 0.0
     desfase_acordes_ms: float = 0.0
+    # Frecuencias de la caja, en Hz, que no cuentan como nota. Las mide la
+    # calibracion; no tiene fila porque no es un valor para mover con las
+    # flechas (ver audio/croma.py).
+    resonancias: tuple = ()
 
     @property
     def tolerancias(self):
@@ -136,7 +140,15 @@ def leer(ruta=ARCHIVO):
     for clave, valor in datos.items():
         if clave not in conocidos:
             avisos.append(f"{ruta}: '{clave}' no es un ajuste, se ignora.")
-        elif isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        elif clave == "resonancias":
+            if (isinstance(valor, list)
+                    and all(_es_numero(hz) and hz > 0 for hz in valor)):
+                ajustes = replace(ajustes, resonancias=tuple(
+                    float(hz) for hz in valor))
+            else:
+                avisos.append(f"{ruta}: 'resonancias' tiene que ser una lista "
+                              "de frecuencias en Hz, se ignora.")
+        elif not _es_numero(valor):
             avisos.append(f"{ruta}: '{clave}' tiene que ser un numero, se "
                           "usa el valor por defecto.")
         else:
@@ -148,6 +160,10 @@ def guardar(ajustes, ruta=ARCHIVO):
     with open(ruta, "w", encoding="utf-8") as archivo:
         json.dump(asdict(ajustes), archivo, indent=2)
         archivo.write("\n")
+
+
+def _es_numero(valor):
+    return isinstance(valor, (int, float)) and not isinstance(valor, bool)
 
 
 def _acotar(fila, valor):

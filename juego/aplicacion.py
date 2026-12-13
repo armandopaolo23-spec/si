@@ -69,8 +69,12 @@ def _manejar_teclado(evento, sesion, analizador):
     elif sesion.estado == CALIBRACION:
         if evento.key == pygame.K_s:
             sesion.medir_ruido()
+        elif evento.key == pygame.K_r:
+            sesion.medir_resonancias()
         elif evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            # Lo que se haya medido: la puerta, las resonancias o las dos.
             sesion.aplicar_puerta()
+            sesion.aplicar_resonancias()
     elif sesion.estado == RESULTADOS:
         if evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             sesion.al_menu()
@@ -83,7 +87,8 @@ def _manejar_teclado(evento, sesion, analizador):
 
 def ejecutar(pistas, ajustes, ruta_ajustes=ARCHIVO, dispositivo=None, sr=SR,
              ventana_vista_s=None, etiquetas=ETIQUETA_DIGITACION, modo=ESPERA):
-    analizador = Analizador(sr=sr, umbral_ruido=ajustes.umbral_ruido)
+    analizador = Analizador(sr=sr, umbral_ruido=ajustes.umbral_ruido,
+                            resonancias=ajustes.resonancias)
 
     argumentos = {}
     if ventana_vista_s is not None:
@@ -118,6 +123,7 @@ def ejecutar(pistas, ajustes, ruta_ajustes=ARCHIVO, dispositivo=None, sr=SR,
                 if sesion.ajustes != guardados:
                     guardados = sesion.ajustes
                     analizador.umbral_ruido = guardados.umbral_ruido
+                    analizador.resonancias = guardados.resonancias
                     _guardar(guardados, ruta_ajustes)
 
                 if analizador.t_actual > t_audio_previo:

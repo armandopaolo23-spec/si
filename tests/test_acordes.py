@@ -200,6 +200,60 @@ def test_el_medidor_encuentra_una_nota_sola():
     assert MIDI_MINIMO <= 45 <= MIDI_MAXIMO
 
 
+def seno(hz, amplitud=0.1, segundos=0.5):
+    """Un tono puro que decae, como una resonancia de la caja."""
+    t = np.arange(int(segundos * SR)) / SR
+    return amplitud * np.sin(2 * np.pi * hz * t) * np.exp(-t / 0.3)
+
+
+def energia(energias, midi):
+    return energias[midi - MIDI_MINIMO]
+
+
+def test_una_nota_fuerte_no_le_presta_energia_a_la_vecina():
+    """Con el maximo de la banda, el La3 de un Am le daba al Sol#3 la mitad
+    de su energia y el Am pasaba por E. Por picos, cada uno tiene la suya."""
+    energias = MedidorArmonico(SR).energia_por_nota(seno(midi_a_hz(57)))
+    assert energia(energias, 56) < 0.05 * energia(energias, 57)
+    assert energia(energias, 58) < 0.05 * energia(energias, 57)
+
+
+def test_los_picos_dan_la_frecuencia_afinada():
+    """Entre punto y punto de la FFT hay 5.4 Hz: sin interpolar, 115.5 Hz y
+    un La2 de 110 caerian casi en el mismo lugar."""
+    picos = MedidorArmonico(SR).picos(seno(115.5))
+    hz, _ = max(picos, key=lambda pico: pico[1])
+    assert hz == pytest.approx(115.5, abs=0.3)
+
+
+def test_una_resonancia_conocida_no_cuenta_con_su_pico():
+    """La caja de la guitarra medida resuena en 115.5 Hz. Su pico no cuenta
+    como nota, pero el semitono se queda con el minimo de su banda, que
+    sigue dentro del lobulo de la resonancia: la baja poco. Con la guitarra
+    real eso apenas cambio lo reconocido (ver audio/croma.py)."""
+    x = seno(115.5) + seno(midi_a_hz(48), amplitud=0.05)
+    sin = MedidorArmonico(SR).energia_por_nota(x)
+    con = MedidorArmonico(SR, resonancias=(115.5,)).energia_por_nota(x)
+    assert energia(con, 46) < 0.9 * energia(sin, 46)
+    assert energia(con, 48) == pytest.approx(energia(sin, 48))
+
+
+def test_una_nota_lejos_de_la_resonancia_sigue_contando():
+    """El margen es de medio semitono: el La2 de 110 Hz esta a 82 cents de
+    115.5 y cuenta."""
+    medidor = MedidorArmonico(SR, resonancias=(115.5,))
+    energias = medidor.energia_por_nota(seno(110.0))
+    assert energias.argmax() + MIDI_MINIMO == 45
+
+
+def test_las_resonancias_se_cambian_en_marcha():
+    medidor = MedidorArmonico(SR)
+    antes = medidor.energia_por_nota(seno(115.5))
+    medidor.resonancias = (115.5,)
+    assert energia(medidor.energia_por_nota(seno(115.5)), 46) < energia(
+        antes, 46)
+
+
 # --------------------------------------------------------- de punta a punta
 
 def test_una_pista_de_acordes_tocada_entera_con_audio():

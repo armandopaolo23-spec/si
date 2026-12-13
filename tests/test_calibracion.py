@@ -2,8 +2,9 @@
 
 import pytest
 
-from audio.calibracion import (SEPARACION_FLUJO_MINIMA, Estadisticas,
-                               estadisticas, recomendar)
+from audio.calibracion import (GOLPES_PARA_RESONANCIAS,
+                               SEPARACION_FLUJO_MINIMA, Estadisticas,
+                               encontrar_resonancias, estadisticas, recomendar)
 
 # Medidas tipicas de un microfono que separa bien la guitarra del ruido.
 SANO = dict(
@@ -92,3 +93,45 @@ def test_no_divide_por_cero_con_medidas_en_cero():
     assert r.umbral >= 0.0
     assert 2.0 <= r.factor <= 12.0
     assert r.avisos  # tiene que quejarse, no devolver numeros como si nada
+
+
+# ------------------------------------------------------------ resonancias
+
+def golpe_apagado(numero, *extra):
+    """Los picos de un rasgueo con las cuerdas apagadas: la caja en 115.5 y
+    216 Hz, corridas un poco de golpe a golpe, mas lo que se pase."""
+    corrimiento = (numero % 3 - 1) * 0.4
+    return ((115.5 + corrimiento, 1.0), (216.0 - corrimiento, 0.6), *extra)
+
+
+def test_encuentra_lo_que_suena_en_todos_los_golpes():
+    golpes = [golpe_apagado(n) for n in range(6)]
+    assert encontrar_resonancias(golpes) == pytest.approx((115.5, 216.0),
+                                                          abs=0.5)
+
+
+def test_un_armonico_que_aparece_en_un_solo_golpe_no_es_resonancia():
+    """Rozar una cuerda en el traste 12 la deja sonar: cambia de golpe a
+    golpe, y la caja no."""
+    golpes = [golpe_apagado(n) for n in range(6)]
+    golpes[2] = golpe_apagado(2, (220.0, 0.9))
+    assert len(encontrar_resonancias(golpes)) == 2
+
+
+def test_lo_debil_y_lo_agudo_no_cuentan():
+    golpes = [golpe_apagado(n, (150.0, 0.05), (400.0, 1.0)) for n in range(6)]
+    assert encontrar_resonancias(golpes) == pytest.approx((115.5, 216.0),
+                                                          abs=0.5)
+
+
+def test_picos_cercanos_no_se_encadenan_en_uno_solo():
+    """De 195 a 216 Hz, picos cada 20 cents: si se agruparan contra el
+    ultimo, todo eso seria una sola resonancia en el medio."""
+    escalera = tuple((195.0 * 2 ** (20 * i / 1200), 1.0) for i in range(10))
+    golpes = [escalera for _ in range(6)]
+    assert len(encontrar_resonancias(golpes)) == 3   # las mas constantes
+
+
+def test_con_pocos_golpes_no_dice_nada():
+    golpes = [golpe_apagado(n) for n in range(GOLPES_PARA_RESONANCIAS - 1)]
+    assert encontrar_resonancias(golpes + [(), ()]) == ()
