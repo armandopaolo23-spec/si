@@ -51,6 +51,8 @@ def _manejar_teclado(evento, sesion, analizador):
             sesion.empezar(analizador.t_actual)
         elif evento.key == pygame.K_m:
             sesion.cambiar_modo()
+        elif evento.key == pygame.K_f:
+            sesion.cambiar_dificultad()
         elif evento.key == pygame.K_a:
             sesion.abrir_ajustes()
         elif evento.key == pygame.K_c:

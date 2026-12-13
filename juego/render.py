@@ -89,6 +89,8 @@ TEXTO_MODO = {
     RITMO: "Modo ritmo: la pista sigue sola y califica el tiempo",
 }
 
+TEXTO_DIFICULTAD = {False: "Normal", True: "Facil: acordes cortos, solo abajo"}
+
 # Que se escribe sobre cada nota que baja.
 ETIQUETA_DIGITACION = "digitacion"   # "6a 0": cuerda y traste
 ETIQUETA_NOTAS = "notas"             # "E2": nombre de la nota
@@ -149,10 +151,11 @@ class Renderizador:
     def _menu(self, sesion):
         self._texto("Tutor de guitarra", (MARGEN_LATERAL, 70),
                     self.fuente_titulo)
-        self._texto("Flechas eligen, Enter toca, M cambia de modo, "
+        self._texto("Flechas eligen, Enter toca, M modo, F dificultad, "
                     "A ajustes, C calibracion, Esc sale",
                     (MARGEN_LATERAL, 118), self.fuente_chica, TEXTO_TENUE)
-        self._texto(TEXTO_MODO[sesion.modo], (MARGEN_LATERAL, 140),
+        self._texto(TEXTO_MODO[sesion.modo] + "   |   "
+                    + TEXTO_DIFICULTAD[sesion.facil], (MARGEN_LATERAL, 140),
                     self.fuente_chica, ACENTO)
 
         # Con pistas generadas la lista ya no entra entera: se muestra una

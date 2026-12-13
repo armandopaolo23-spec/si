@@ -45,6 +45,7 @@ from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
                               FALLO, GOLPE_A_TIEMPO, GOLPE_PERDIDO,
                               SIN_ALTURA, Compensacion, Deteccion,
                               Evaluador, EvaluadorEspera)
+from nucleo.facil import facilitar
 from nucleo.puntaje import puntos_por_acierto
 
 MENU = "menu"
@@ -135,6 +136,7 @@ class Sesion:
         acordes.update((evento.nombre, evento.notas) for pista in self.pistas
                        for evento in pista.eventos if evento.tipo == "acorde")
         self.escucha = Escucha(acordes)
+        self._faciles = {}
         self.t_pista = 0.0
         self.puntaje = 0
         self.avisos = []
@@ -178,8 +180,19 @@ class Sesion:
     # ------------------------------------------------------------------ menu
 
     @property
+    def facil(self):
+        return bool(self.ajustes.facil)
+
+    @property
     def pista_actual(self):
-        return self.pistas[self.seleccion]
+        pista = self.pistas[self.seleccion]
+        if not self.facil:
+            return pista
+        # Se calcula una vez por pista: pista_actual se pide varias veces
+        # por cuadro.
+        if self.seleccion not in self._faciles:
+            self._faciles[self.seleccion] = facilitar(pista)
+        return self._faciles[self.seleccion]
 
     def mover_seleccion(self, delta):
         """En el menu elige pista; en los ajustes, que ajuste cambiar."""
@@ -192,6 +205,11 @@ class Sesion:
         """Alterna entre espera y ritmo. Solo desde el menu."""
         if self.estado == MENU:
             self.modo = MODOS[(MODOS.index(self.modo) + 1) % len(MODOS)]
+
+    def cambiar_dificultad(self):
+        """Alterna entre normal y facil. Solo desde el menu."""
+        if self.estado == MENU:
+            self.ajustes = con_valor(self.ajustes, "facil", 1 - self.facil)
 
     def abrir_ajustes(self):
         if self.estado == MENU:

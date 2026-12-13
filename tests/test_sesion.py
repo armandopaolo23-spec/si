@@ -772,3 +772,36 @@ def test_en_el_modo_espera_no_se_aplica_desfase():
     s.modo = "espera"
     s.aplicar_desfase()
     assert s.ajustes.desfase_notas_ms == 0
+
+
+def _con_gm():
+    from nucleo.compases import cargar_canciones, desde_dict
+    return desde_dict({"bpm": 60, "secciones": [
+        {"nombre": "A", "compases": [["Gm"]]}],
+        "rasgueo": {"subdivision": 8, "golpes": ["D", "U"]}},
+        cargar_canciones())
+
+
+def test_f_en_el_menu_pasa_a_facil_y_vuelve():
+    s = sesion([_con_gm()])
+    assert len(s.pista_actual.eventos[0].notas) == 6
+    s.cambiar_dificultad()
+    assert s.ajustes.facil == 1
+    assert s.pista_actual.eventos[0].notas == (50, 58, 62, 67)
+    assert all(e.golpe.startswith("D") for e in s.pista_actual.eventos
+               if e.tipo == "golpe")
+    s.cambiar_dificultad()
+    assert len(s.pista_actual.eventos[0].notas) == 6
+
+
+def test_la_dificultad_no_cambia_en_medio_de_la_pista():
+    s = sesion([_con_gm()])
+    s.empezar(0.0)
+    s.cambiar_dificultad()
+    assert s.ajustes.facil == 0
+
+
+def test_en_facil_se_juega_la_pista_facil():
+    s = sesion([_con_gm()], ajustes=Ajustes(facil=1))
+    s.empezar(0.0)
+    assert s._evaluador.pista.eventos[0].notas == (50, 58, 62, 67)

@@ -10,5 +10,5 @@
   ],
   "orden": ["Verso", "Puente", "Verso", "Puente", "Puente", "Puente",
             "Solo", "Puente", "Puente", "Puente", "Final"],
-  "rasgueo": {"subdivision": 4, "golpes": ["D"]}
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
 }

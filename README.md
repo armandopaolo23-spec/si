@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 759 pruebas, ~60 s
+python3 -m pytest tests/ -q          # 767 pruebas, ~60 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -549,9 +549,16 @@ puerta.
 ## Como verificar la cancion: "Complice eterno" con karaoke
 
 `pistas/complice-eterno.json` es la cancion de Glup! con los acordes de
-LaCuerda: D, A, Bm, Em, G y Gm, un acorde por compas. Va a 70 bpm (la
-original anda por 94) y con el rasgueo de "Rasgueo 1", uno abajo por pulso.
-Bm y Gm salen de canciones.json con cejilla (x24432 y 355333).
+LaCuerda: D, A, Bm, Em, G y Gm, un acorde por compas, a 70 bpm. Bm y Gm
+salen de canciones.json con cejilla (x24432 y 355333). El rasgueo es el
+clasico de balada, D - D U - U D U en corcheas: no encontre publicado el
+de la grabacion (las paginas de acordes no lo dicen), asi que es una
+suposicion para corregir de oido.
+
+Modo facil (F en el menu, o Dificultad en los ajustes; se guarda): Bm pasa
+a xx4432 y Gm a xx0333, y se sacan los golpes hacia arriba. En la cancion
+quedan tres golpes abajo por compas, en el 1, el 2 y el 4. Vale para todas
+las pistas, asi que en facil "Rasgueo 2" queda como "Rasgueo 1".
 
 La letra no va en el repositorio porque tiene derechos de autor. Para el
 karaoke se pega tal cual se copia de la pagina, con los acordes arriba de
@@ -588,6 +595,7 @@ nucleo/
   pista.py       modelo de pista: carga, validacion y ritmo
   compases.py    carga de las pistas por compases al modelo de pista
   letra.py       karaoke: lee la letra pegada y la ubica en la pista
+  facil.py       modo facil: acordes sin cejilla completa, solo golpes abajo
   evaluador.py   decide acierto, fallo o nota de mas
   puntaje.py     puntos de un acierto segun la racha
   simulacion.py  toca una pista con detecciones inventadas, para probar

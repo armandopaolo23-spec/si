@@ -28,6 +28,9 @@ class Ajustes:
     umbral_ruido: float = UMBRAL_RUIDO
     desfase_notas_ms: float = 0.0
     desfase_acordes_ms: float = 0.0
+    # 0 normal, 1 facil (nucleo/facil.py). Es un numero como los demas
+    # para que el archivo y la pantalla lo traten igual.
+    facil: float = 0.0
 
     @property
     def tolerancias(self):
@@ -88,6 +91,10 @@ FILAS = (
     Fila("desfase_acordes_ms", "Desfase de los acordes",
          "Lo mismo para los rasgueos, que se miden aparte.",
          paso=5, minimo=-300, maximo=300, formato="{:+.0f} ms"),
+    Fila("facil", "Dificultad",
+         "Facil: Bm y Gm sin cejilla completa y solo los golpes hacia abajo. "
+         "Tambien se cambia con F en el menu.",
+         paso=1, minimo=0, maximo=1, formato="facil", texto_cero="normal"),
 )
 FILA = {fila.campo: fila for fila in FILAS}
 POR_DEFECTO = Ajustes()
