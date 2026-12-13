@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 819 pruebas, ~45 s
+python3 -m pytest tests/ -q          # 818 pruebas, ~50 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
