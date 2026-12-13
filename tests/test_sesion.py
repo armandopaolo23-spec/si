@@ -542,6 +542,19 @@ def test_un_acorde_con_una_cuerda_floja_avisa_cual():
     assert any("3a" in texto for texto in textos), textos
 
 
+def test_si_falta_una_cuerda_igual_dice_si_fue_a_tiempo():
+    """Con el microfono de la laptop la 6a de un Em casi nunca llega: si eso
+    tapara el tiempo, el modo ritmo no diria nunca si fue pronto o tarde."""
+    pista = cargar("pistas/ejercicios/03_acordes_basicos.json")
+    primero = pista.eventos[0]           # Em
+    sin_la_sexta = [m for m in primero.notas if m != 40]
+    s = sesion([pista], ventana_vista_s=3.0)
+    s.empezar(0.0)
+    t = 3.0 + primero.t + 0.15
+    s.avanzar(t + 0.01, [AtaqueFalso(t, energias=energias_de_acorde(sin_la_sexta))])
+    assert s.avisos_vigentes()[0].texto == "TARDE, falta 6a"
+
+
 def test_un_acorde_mal_armado_avisa_las_cuerdas_graves_que_faltan():
     pista = cargar("pistas/ejercicios/03_acordes_basicos.json")
     primero = pista.eventos[0]

@@ -497,13 +497,21 @@ class Sesion:
 
     def _texto_acierto(self, resultado):
         faltantes = self._cuerdas_faltantes(resultado)
-        if faltantes:
-            return "falta " + " ".join(faltantes)
+        falta = "falta " + " ".join(faltantes) if faltantes else None
         cents = resultado.error_cents
         afinada = cents is None or abs(cents) <= CENTS_PERFECTO
         # En el modo espera el tiempo no se califica: no hay pronto ni tarde.
         if self.modo == ESPERA:
+            if falta:
+                return falta
             return "BIEN" if afinada else f"{cents:+.0f} cents"
+        tiempo = self._texto_tiempo(resultado, afinada)
+        # Las cuerdas que faltaron no tapan el tiempo: en Em casi siempre
+        # falta la 6a, que el microfono de la laptop casi no oye.
+        return f"{tiempo}, {falta}" if falta else tiempo
+
+    def _texto_tiempo(self, resultado, afinada):
+        cents = resultado.error_cents
         evento = self.pista_actual.eventos[resultado.indice]
         ventana = self.tolerancias.ventana(evento)
         if resultado.error_s < -FRACCION_BIEN * ventana:
