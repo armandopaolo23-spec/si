@@ -108,6 +108,12 @@ def leer(texto):
     return pares
 
 
+def _sin_bajo(nombre):
+    # La pista puede traer F#m7 donde la pagina dice F#m7/E, si la base de
+    # acordes no tiene la inversion: para ubicar la letra son el mismo.
+    return nombre.split("/")[0]
+
+
 def alinear(pares, pista):
     """(lineas, perdidas): las lineas ubicadas en la pista y las que no.
 
@@ -115,10 +121,10 @@ def alinear(pares, pista):
     secuencia que se repite (verso y verso) cae en su vuelta correcta.
     """
     acordes = [e for e in pista.eventos if e.tipo == "acorde"]
-    nombres = [e.nombre for e in acordes]
+    nombres = [_sin_bajo(e.nombre) for e in acordes]
     lineas, perdidas, desde = [], [], 0
     for columnas_y_nombres, texto in pares:
-        buscados = [nombre for _, nombre in columnas_y_nombres]
+        buscados = [_sin_bajo(nombre) for _, nombre in columnas_y_nombres]
         largo = len(buscados)
         inicio = next((j for j in range(desde, len(nombres) - largo + 1)
                        if nombres[j:j + largo] == buscados), None)

@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 816 pruebas, ~45 s
+python3 -m pytest tests/ -q          # 819 pruebas, ~45 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -607,7 +607,15 @@ Caves In, Harvey, Lo hice te deje y That's Life.
 
 Para el karaoke, la letra va con el nombre del archivo de la pista: la de
 `pistas/canciones/beso-de-josean-log.json` en
-`pistas/letras/beso-de-josean-log.txt`.
+`pistas/letras/beso-de-josean-log.txt`. `bajar_letras.py` las baja todas
+de su pagina (solo las que faltan; `--todas` las vuelve a bajar) y avisa
+si alguna linea no se pudo ubicar en la pista. Con las 52 de ahora se
+ubican las 1592 lineas. Para comparar la pagina con la pista no cuenta el
+bajo del acorde: F#m7/E en la pagina es el F#m7 de la pista.
+
+```bash
+python3 bajar_letras.py
+```
 
 ## Estructura
 
@@ -656,6 +664,7 @@ detector_notas.py  CLI de diagnostico (ataques, afinador, calibrar,
 mostrar_pista.py   CLI que imprime la linea de tiempo de una pista
 tocar.py           el juego
 generar_pista.py   CLI que genera escalas y progresiones
+bajar_letras.py    baja la letra de las canciones para el karaoke
 pista.py           libreria del formato por compases (no se modifica)
 canciones.json     base de acordes con su forma (no se modifica)
 FORMATO.md         como se escribe una pista por compases

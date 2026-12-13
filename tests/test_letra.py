@@ -80,6 +80,12 @@ def test_una_introduccion_sin_letra_ocupa_sus_acordes():
     assert lineas[0].inicio == 8.0
 
 
+def test_un_acorde_con_bajo_se_ubica_donde_esta_sin_el():
+    lineas, perdidas = letra.alinear(letra.leer("G/B   D\nhola\n"),
+                                     pista_con("G", "D"))
+    assert perdidas == [] and lineas[0].inicio == 0.0
+
+
 def test_lo_que_no_esta_en_la_pista_se_avisa():
     lineas, perdidas = letra.alinear(letra.leer("Bm  F\nno va\n"),
                                      pista_con("G", "D"))
@@ -119,3 +125,17 @@ def test_la_letra_se_busca_por_el_nombre_de_la_pista(tmp_path):
     con_letra, perdidas = letra.agregar(pista, ruta, tmp_path)
     assert [linea.texto for linea in con_letra.letra] == ["una linea"]
     assert perdidas == []
+
+
+def test_de_la_pagina_sale_el_texto_con_los_acordes_en_su_columna():
+    import html
+    import json
+
+    from bajar_letras import extraer
+    contenido = "[Verso]\r\n[tab][ch]G[/ch]    [ch]D[/ch]\r\nuna linea[/tab]"
+    datos = {"store": {"page": {"data": {"tab_view": {
+        "wiki_tab": {"content": contenido}}}}}}
+    pagina = ('<div class="js-store" data-content="'
+              + html.escape(json.dumps(datos)) + '"></div>')
+    assert extraer(pagina) == "[Verso]\nG    D\nuna linea"
+    assert extraer("<html>otra cosa</html>") is None
