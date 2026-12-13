@@ -373,7 +373,9 @@ def test_en_modo_espera_dice_que_tocar_mientras_espera(pantalla, pistas):
 # ---------------------------------------------------------- golpes de rasgueo
 
 def _con_rasgueo(pistas):
-    return next(p for p in pistas if any(e.tipo == "golpe" for e in p.eventos))
+    # Una de practica, y no la primera con golpes: esa depende de que
+    # pistas haya y en que orden quedan.
+    return next(p for p in pistas if p.titulo.startswith("Ejercicio: Em"))
 
 
 def _pinto_en(superficie, xs, ys):
@@ -520,3 +522,22 @@ def test_los_textos_largos_se_parten_en_renglones(pantalla):
     assert len(renglones) > 1
     assert " ".join(renglones) == texto
     assert all(fuente.size(renglon)[0] <= 150 for renglon in renglones)
+
+
+def test_el_karaoke_resalta_lo_ya_cantado(pantalla, pistas):
+    from dataclasses import replace
+
+    from juego.render import ACENTO, TEXTO, Y_LETRA
+    from nucleo.letra import LineaLetra
+    linea = LineaLetra(texto="una linea de prueba", marcas=((0.0, 0),),
+                       fin=8.0)
+    pista = replace(pistas[0], letra=(linea,))
+    sesion = Sesion([pista], ventana_vista_s=1.0)
+    sesion.empezar(0.0)
+    sesion.avanzar(5.0)                  # t_pista = 4: va por la mitad
+    renderizador = Renderizador(pantalla)
+    renderizador.dibujar(sesion)
+    y = renderizador.y_linea + Y_LETRA
+    colores = {pantalla.get_at((x, fila))[:3]
+               for x in range(ANCHO) for fila in range(y, y + 18)}
+    assert ACENTO in colores and TEXTO in colores

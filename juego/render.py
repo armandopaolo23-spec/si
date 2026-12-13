@@ -18,6 +18,7 @@ from juego.sesion import (ACERTADA, AJUSTES, CALIBRACION, ESPERA, FALLADA,
                           JUGANDO, MENU, RESULTADOS, RITMO)
 from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
                               FALLO, INTENTO, SIN_ALTURA, SIN_EVENTO)
+from nucleo.letra import momento
 from nucleo.pista import CUERDAS, GOLPES_APAGADOS
 
 ANCHO, ALTO = 960, 640
@@ -47,6 +48,7 @@ COLOR_ACORDE = (216, 216, 228)
 MARGEN_LATERAL = 150
 ALTURA_LINEA = 0.80        # fraccion de la pantalla donde esta la linea
 ALTO_NOTA = 26
+Y_LETRA = 64                # el karaoke, entre los avisos y la barra de avance
 CABECERA = 96
 # La caja de acierto tiene la altura de una nota mas un pelo de margen: una
 # nota la llena justo en el instante en que hay que tocarla. Sin ella solo
@@ -372,6 +374,7 @@ class Renderizador:
         self._cabecera(sesion)
         self._diagrama(sesion)
         self._espera(sesion)
+        self._letra(sesion)
         self._pie(sesion)
 
     def _carriles(self, pista):
@@ -529,7 +532,7 @@ class Renderizador:
         for aviso in sesion.avisos_vigentes():
             color = colores.get(aviso.tipo, TEXTO)
             self._centrado(aviso.texto, self.x_carril(aviso.carril),
-                           self.y_linea + 52, self.fuente_chica, color)
+                           self.y_linea + 48, self.fuente_chica, color)
 
     def _cabecera(self, sesion):
         pista = sesion.pista_actual
@@ -691,6 +694,23 @@ class Renderizador:
             restante = max(sesion.espera_s - sesion.esperado_s, 0.0)
             self._centrado(f"se salta en {restante:.0f} s", self.ancho // 2,
                            self.y_linea - 38, self.fuente_chica, TEXTO_TENUE)
+
+    def _letra(self, sesion):
+        """Karaoke: la linea que se canta y, debajo, la que viene."""
+        letra = sesion.pista_actual.letra
+        if not letra:
+            return
+        actual, cantados, siguiente = momento(letra, sesion.t_pista)
+        y = self.y_linea + Y_LETRA
+        if actual is not None:
+            cantado = self.fuente.render(actual.texto[:cantados], True, ACENTO)
+            resto = self.fuente.render(actual.texto[cantados:], True, TEXTO)
+            x = (self.ancho - cantado.get_width() - resto.get_width()) / 2
+            self.pantalla.blit(cantado, (x, y))
+            self.pantalla.blit(resto, (x + cantado.get_width(), y))
+        if siguiente is not None:
+            self._centrado(siguiente.texto, self.ancho // 2, y + 20,
+                           self.fuente_nota, TEXTO_TENUE)
 
     def _pie(self, sesion):
         y = self.alto - 26

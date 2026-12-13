@@ -15,7 +15,9 @@ Uso:
 
 Las pistas salen de tres lugares: pistas/ejercicios/ (los ejercicios del
 juego), pistas/ (las escritas por compases, ver FORMATO.md) y
-pistas/generadas/ (las de generar_pista.py).
+pistas/generadas/ (las de generar_pista.py). Si hay un archivo
+pistas/letras/<nombre de la pista>.txt, la pista se juega con karaoke
+(ver nucleo/letra.py).
 
 Los ajustes (espera, tolerancias, puerta de ruido, desfases) se cambian en
 el juego con A y se guardan en ajustes.json. Una opcion de aca vale por
@@ -40,6 +42,7 @@ from dataclasses import replace
 
 from audio.analizador import SR
 from juego.ajustes import ARCHIVO, leer
+from nucleo import letra
 from nucleo.compases import cargar, cargar_canciones
 from nucleo.pista import PistaInvalida
 
@@ -55,6 +58,15 @@ def rutas_de_pistas(argumentos):
     if not encontradas:
         raise SystemExit("No hay pistas en pistas/. Indica los archivos a mano.")
     return encontradas
+
+
+def cargar_con_letra(ruta, canciones):
+    """La pista con su karaoke, si hay letra en pistas/letras/."""
+    pista, perdidas = letra.agregar(cargar(ruta, canciones), ruta)
+    for texto in perdidas:
+        print(f"{letra.ruta_de_letra(ruta)}: no encuentro en la pista los "
+              f"acordes de \"{texto.strip()}\"", file=sys.stderr)
+    return pista
 
 
 def ajustes_de(argumentos, guardados):
@@ -134,7 +146,7 @@ def main():
 
     try:
         canciones = cargar_canciones()
-        pistas = [cargar(ruta, canciones)
+        pistas = [cargar_con_letra(ruta, canciones)
                   for ruta in rutas_de_pistas(args.rutas)]
     except PistaInvalida as error:
         print(error, file=sys.stderr)

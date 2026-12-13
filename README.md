@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 740 pruebas, ~50 s
+python3 -m pytest tests/ -q          # 759 pruebas, ~60 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -546,6 +546,31 @@ aire y ver que se encienda la que corresponde; despues S, medir, y Enter si
 la sugerencia tiene sentido. En los ajustes tiene que aparecer la nueva
 puerta.
 
+## Como verificar la cancion: "Complice eterno" con karaoke
+
+`pistas/complice-eterno.json` es la cancion de Glup! con los acordes de
+LaCuerda: D, A, Bm, Em, G y Gm, un acorde por compas. Va a 70 bpm (la
+original anda por 94) y con el rasgueo de "Rasgueo 1", uno abajo por pulso.
+Bm y Gm salen de canciones.json con cejilla (x24432 y 355333).
+
+La letra no va en el repositorio porque tiene derechos de autor. Para el
+karaoke se pega tal cual se copia de la pagina, con los acordes arriba de
+cada linea, en `pistas/letras/complice-eterno.txt` (la carpeta esta en
+.gitignore):
+
+```bash
+mkdir -p pistas/letras
+nano pistas/letras/complice-eterno.txt    # pegar, Ctrl+O, Enter, Ctrl+X
+python3 tocar.py --modo espera
+```
+
+No hace falta poner tiempos: cada linea se ubica en la pista por la
+secuencia de sus acordes, y una linea como "SOLO DE GUITARRA: G - Gm x2"
+ocupa los suyos para que el coro no caiga encima del solo. Abajo de la
+pantalla va la linea que se canta, celeste hasta donde va, y debajo la que
+sigue. Si alguna linea no se pudo ubicar, tocar.py lo dice al arrancar.
+Cualquier pista puede tener karaoke: pistas/letras/<nombre de la pista>.txt.
+
 ## Estructura
 
 ```
@@ -562,6 +587,7 @@ nucleo/
   generador.py   escalas y progresiones generadas
   pista.py       modelo de pista: carga, validacion y ritmo
   compases.py    carga de las pistas por compases al modelo de pista
+  letra.py       karaoke: lee la letra pegada y la ubica en la pista
   evaluador.py   decide acierto, fallo o nota de mas
   puntaje.py     puntos de un acierto segun la racha
   simulacion.py  toca una pista con detecciones inventadas, para probar
@@ -576,6 +602,8 @@ juego/
 pistas/
   ejercicio-em-am-b7.json      por compases (FORMATO.md)
   rasgueo-*.json               cuatro pistas cortas para practicar el rasgueo
+  complice-eterno.json         la cancion de Glup!
+  letras/                      la letra de cada cancion (no se sube)
   ejercicios/
     01_cuerdas_al_aire.json    seis cuerdas al aire, una cada 2.5 s
     02_escala_do_mayor.json    escala de Do mayor, una nota por segundo

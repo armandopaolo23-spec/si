@@ -168,6 +168,8 @@ class Pista:
     # Traste donde va el capo. Las notas de los eventos ya lo incluyen; lo
     # que se cuenta desde el capo son los trastes que se muestran.
     capo: int = 0
+    # Lineas de karaoke (nucleo/letra.py). Vacia si la pista no tiene letra.
+    letra: tuple = field(default=())
 
     @property
     def duracion(self):
