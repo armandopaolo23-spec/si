@@ -27,9 +27,8 @@ Controles:
                  modo, A ajustes, C calibracion, Esc para salir
     ajustes      arriba y abajo eligen, izquierda y derecha cambian,
                  Esc o Enter vuelven al menu
-    calibracion  S mide el ruido de la sala, R las resonancias de la caja
-                 (rasgueando con las cuerdas apagadas), Enter usa lo
-                 medido, Esc vuelve al menu
+    calibracion  S mide el ruido de la sala, Enter usa la puerta sugerida,
+                 Esc vuelve al menu
     jugando      Esc para volver al menu
     resultados   Enter para el menu, R para repetir
 """

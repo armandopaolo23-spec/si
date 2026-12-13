@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 750 pruebas, ~60 s
+python3 -m pytest tests/ -q          # 732 pruebas, ~50 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -391,6 +391,22 @@ resonancia de la caja. Una calibracion que mida el color de la guitarra y
 lo descuente (entrega 3) lo mejoraria: con esos mismos golpes subiria a 32
 de 43 correctos sin mas equivocados.
 
+Despues se midio mejor y no fue asi. Las resonancias de esa guitarra estan
+en 115.5 y 216 Hz, a menos de un semitono de La2 y La3, y en la ventana de
+186 ms no se separan de las notas: ignorarlas casi no cambio nada con 76
+rasgueos reales, y restarlas se llevaba los La de un Am. Lo que si sirvio
+fue medir la energia de cada nota por picos del espectro (ver
+`audio/croma.py`): antes una nota fuerte le prestaba energia a la vecina, y
+tocando C el juego oia un Am. Con 76 rasgueos reales de C, G, Em y Am:
+
+| | correctos aceptados | equivocados aceptados | C tomado por Am |
+|---|---|---|---|
+| maximo de cada banda | 45 de 76 | 8 | 7 de 17 |
+| por picos | 42 de 76 | 5 | 2 de 17 |
+
+Con los rasgueos sinteticos de `canciones.json` acepta el 96.9 % de los
+correctos (antes 94.5 %) y rechaza el 99.85 % de los equivocados.
+
 Con audio simulado, tocando un rasgueo por acorde, el ejercicio daba 21 de
 23 en modo ritmo: en los cambios rapidos el detector de ataques no veia el
 golpe nuevo con el acorde anterior aun sonando. Con el factor de onset que
@@ -519,13 +535,6 @@ S mide la sala igual que `detector_notas.py --calibrar`: 3 s de silencio y
 etapa para que no cuente el clic de la tecla. Sugiere una puerta y dice
 cuanto se separa la guitarra del ruido; la puerta se cambia recien con
 Enter, nunca sola.
-
-R mide las resonancias de la caja: 8 s rasgueando con la mano izquierda
-apoyada sobre las cuerdas, sin pisarlas. Lo que suena en casi todos los
-golpes (al menos 4) es la caja; Enter lo guarda en `ajustes.json` como
-`resonancias`, y desde ahi el reconocedor no toma esos picos como notas.
-Con la guitarra medida ayuda poco (ver `audio/croma.py`): las resonancias
-caen a menos de un semitono de La2 y La3.
 
 Para probarlo con la guitarra: abrir la calibracion, tocar cada cuerda al
 aire y ver que se encienda la que corresponde; despues S, medir, y Enter si

@@ -218,40 +218,12 @@ def test_una_nota_fuerte_no_le_presta_energia_a_la_vecina():
     assert energia(energias, 58) < 0.05 * energia(energias, 57)
 
 
-def test_los_picos_dan_la_frecuencia_afinada():
-    """Entre punto y punto de la FFT hay 5.4 Hz: sin interpolar, 115.5 Hz y
-    un La2 de 110 caerian casi en el mismo lugar."""
-    picos = MedidorArmonico(SR).picos(seno(115.5))
-    hz, _ = max(picos, key=lambda pico: pico[1])
-    assert hz == pytest.approx(115.5, abs=0.3)
-
-
-def test_una_resonancia_conocida_no_cuenta_con_su_pico():
-    """La caja de la guitarra medida resuena en 115.5 Hz. Su pico no cuenta
-    como nota, pero el semitono se queda con el minimo de su banda, que
-    sigue dentro del lobulo de la resonancia: la baja poco. Con la guitarra
-    real eso apenas cambio lo reconocido (ver audio/croma.py)."""
-    x = seno(115.5) + seno(midi_a_hz(48), amplitud=0.05)
-    sin = MedidorArmonico(SR).energia_por_nota(x)
-    con = MedidorArmonico(SR, resonancias=(115.5,)).energia_por_nota(x)
-    assert energia(con, 46) < 0.9 * energia(sin, 46)
-    assert energia(con, 48) == pytest.approx(energia(sin, 48))
-
-
-def test_una_nota_lejos_de_la_resonancia_sigue_contando():
-    """El margen es de medio semitono: el La2 de 110 Hz esta a 82 cents de
-    115.5 y cuenta."""
-    medidor = MedidorArmonico(SR, resonancias=(115.5,))
-    energias = medidor.energia_por_nota(seno(110.0))
-    assert energias.argmax() + MIDI_MINIMO == 45
-
-
-def test_las_resonancias_se_cambian_en_marcha():
-    medidor = MedidorArmonico(SR)
-    antes = medidor.energia_por_nota(seno(115.5))
-    medidor.resonancias = (115.5,)
-    assert energia(medidor.energia_por_nota(seno(115.5)), 46) < energia(
-        antes, 46)
+def test_cada_pico_va_a_su_semitono_aunque_caiga_entre_dos():
+    """Entre punto y punto de la FFT hay 5.4 Hz: sin interpolar, un Sol2
+    de 98 Hz subido 30 cents cae en el punto de 102.3 Hz, que ya es Sol#2."""
+    energias = MedidorArmonico(SR).energia_por_nota(
+        seno(midi_a_hz(43) * 2 ** (30 / 1200)))
+    assert energias.argmax() + MIDI_MINIMO == 43
 
 
 # --------------------------------------------------------- de punta a punta
