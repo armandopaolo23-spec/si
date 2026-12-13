@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 732 pruebas, ~50 s
+python3 -m pytest tests/ -q          # 739 pruebas, ~50 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -289,9 +289,12 @@ digitacion posible y el diagrama no se dibuja, en vez de inventar una.
 
 Las notas bajan por seis carriles, uno por cuerda, con la 6a a la izquierda
 como en una tablatura mirada de frente. Los acordes ocupan los carriles de
-sus notas con un color neutro. Un acierto pinta la nota de verde y muestra
-la desviacion; un fallo la pinta de roja; una nota de mas avisa si estuvo
-alta o baja.
+sus notas con un color neutro. Un acierto pinta la nota de verde y dice
+como fue: PERFECTO, BIEN, PRONTO o TARDE segun el tiempo, en proporcion a la
+tolerancia de su tipo (con las de siempre, perfecto es hasta 30 ms en una
+nota y 62 en un acorde; bien, hasta el doble), o los cents si sono a tiempo
+pero desafinada. En el modo espera el tiempo no se califica y dice BIEN. Un
+fallo pinta la nota de roja; una nota de mas avisa si estuvo alta o baja.
 
 El marcador de pulso late con el compas. Es visual y no sonoro a proposito:
 un clic por los parlantes lo captaria el microfono y el detector lo contaria

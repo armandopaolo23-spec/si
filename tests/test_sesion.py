@@ -220,12 +220,52 @@ def test_un_acierto_deja_un_aviso_en_su_carril():
     assert avisos[0].texto == "PERFECTO"
 
 
-def test_un_acierto_tarde_dice_cuanto():
+@pytest.mark.parametrize("error_s, texto", [
+    (0.02, "PERFECTO"), (-0.045, "BIEN"), (0.045, "BIEN"),
+    (-0.08, "PRONTO"), (0.08, "TARDE")])
+def test_un_acierto_dice_si_fue_a_tiempo(error_s, texto):
+    """Con la tolerancia de las notas, 120 ms: perfecto hasta 30, bien
+    hasta 60, y despues pronto o tarde, que igual son aciertos."""
     from audio.notas import midi_a_hz
     s = sesion(ventana_vista_s=3.0)
     s.empezar(0.0)
-    s.avanzar(3.08, [AtaqueFalso(3.08, midi_a_hz(40))])
-    assert s.avisos_vigentes()[0].texto == "+80 ms"
+    t = 3.0 + error_s
+    s.avanzar(t + 0.01, [AtaqueFalso(t, midi_a_hz(40))])
+    assert s.resumen.aciertos == 1
+    assert s.avisos_vigentes()[0].texto == texto
+
+
+def test_a_tiempo_pero_desafinada_dice_los_cents():
+    from audio.notas import midi_a_hz
+    s = sesion(ventana_vista_s=3.0)
+    s.empezar(0.0)
+    s.avanzar(3.0, [AtaqueFalso(3.0, midi_a_hz(40) * 2 ** (20 / 1200))])
+    assert s.avisos_vigentes()[0].texto == "+20 cents"
+
+
+def test_en_un_acorde_el_tiempo_va_con_su_tolerancia():
+    """Un rasgueo tiene 250 ms: 100 ms tarde todavia esta bien, y en una
+    nota suelta ya seria tarde. Antes un acorde decia siempre PERFECTO."""
+    pista = cargar("pistas/ejercicios/03_acordes_basicos.json")
+    primero = pista.eventos[0]
+    for error_s, texto in ((0.1, "BIEN"), (0.15, "TARDE")):
+        s = sesion([pista], ventana_vista_s=3.0)
+        s.empezar(0.0)
+        t = 3.0 + primero.t + error_s
+        s.avanzar(t + 0.01, [AtaqueFalso(
+            t, energias=energias_de_acorde(primero.notas))])
+        assert s.avisos_vigentes()[0].texto == texto
+
+
+def test_en_el_modo_espera_no_se_habla_del_tiempo():
+    from audio.notas import midi_a_hz
+    from juego.sesion import ESPERA
+    for cents, texto in ((0.0, "BIEN"), (20.0, "+20 cents")):
+        s = sesion(ventana_vista_s=3.0, modo=ESPERA)
+        s.empezar(0.0)
+        s.avanzar(3.5)                              # detenida en la nota
+        s.avanzar(3.7, [AtaqueFalso(3.5, midi_a_hz(40) * 2 ** (cents / 1200))])
+        assert s.avisos_vigentes()[0].texto == texto
 
 
 def test_una_nota_desafinada_dice_si_esta_alta_o_baja():

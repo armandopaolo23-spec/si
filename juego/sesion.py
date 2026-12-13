@@ -69,7 +69,13 @@ DURACION_AVISO_S = 0.7      # cuanto queda en pantalla una devolucion
 # debajo de esto la sugerencia seria ajustar ruido.
 DESFASE_MINIMO_SUGERIBLE_MS = 40
 ACIERTOS_MINIMOS_PARA_SUGERIR = 5
-MS_PERFECTO = 30.0          # por debajo de esto el acierto se llama perfecto
+# Como se llama un acierto segun el tiempo, en proporcion a la tolerancia
+# de su tipo: un rasgueo tiene una ventana mas ancha que una nota suelta, y
+# un mismo numero de ms no significa lo mismo en los dos. Con las
+# tolerancias de siempre, PERFECTO es hasta 30 ms en una nota y 62 en un
+# acorde. Mas alla de BIEN es PRONTO o TARDE, que siguen siendo aciertos.
+FRACCION_PERFECTO = 0.25
+FRACCION_BIEN = 0.5
 CENTS_PERFECTO = 12.0
 
 
@@ -493,14 +499,22 @@ class Sesion:
         faltantes = self._cuerdas_faltantes(resultado)
         if faltantes:
             return "falta " + " ".join(faltantes)
-        if resultado.error_cents is None:
+        cents = resultado.error_cents
+        afinada = cents is None or abs(cents) <= CENTS_PERFECTO
+        # En el modo espera el tiempo no se califica: no hay pronto ni tarde.
+        if self.modo == ESPERA:
+            return "BIEN" if afinada else f"{cents:+.0f} cents"
+        evento = self.pista_actual.eventos[resultado.indice]
+        ventana = self.tolerancias.ventana(evento)
+        if resultado.error_s < -FRACCION_BIEN * ventana:
+            return "PRONTO"
+        if resultado.error_s > FRACCION_BIEN * ventana:
+            return "TARDE"
+        if not afinada:
+            return f"{cents:+.0f} cents"
+        if abs(resultado.error_s) <= FRACCION_PERFECTO * ventana:
             return "PERFECTO"
-        ms = 1000 * resultado.error_s
-        if abs(ms) <= MS_PERFECTO and abs(resultado.error_cents) <= CENTS_PERFECTO:
-            return "PERFECTO"
-        if abs(ms) > MS_PERFECTO:
-            return f"{ms:+.0f} ms"
-        return f"{resultado.error_cents:+.0f} cents"
+        return "BIEN"
 
     def _texto_extra(self, resultado):
         if resultado.motivo == SIN_ALTURA:
