@@ -20,6 +20,8 @@ Cinco modos:
                          por que, y al final una tabla de lo que aceptaria
                          el juego. Guarda las energias medidas (no el audio)
                          para revisar el reconocedor con el microfono real.
+                         X como acorde es rasguear con las cuerdas apagadas:
+                         mide lo que suena la caja sin ninguna nota.
 
   rasgueo                Golpes guiados por un pulso en pantalla: primero
                          solo hacia abajo, despues abajo y arriba. Cuenta
@@ -38,6 +40,7 @@ Uso:
     python3 detector_notas.py --calibrar        # medir umbrales de tu micro
     python3 detector_notas.py --afinador        # modo afinador
     python3 detector_notas.py --acordes Em,Am,B7   # diagnostico de acordes
+    python3 detector_notas.py --acordes X,C,G,Em,Am   # con cuerdas apagadas
     python3 detector_notas.py --rasgueo         # golpes abajo y arriba
     python3 detector_notas.py --rasgueo --repetir medicion_rasgueo.wav
     python3 detector_notas.py --dispositivo 3   # forzar un dispositivo
@@ -152,6 +155,11 @@ def traza_de_pitch(marcos, t_disparo, conf_minima):
 
 
 ARCHIVO_ACORDES = "medicion_acordes.json"
+# La etapa de rasguear con las cuerdas apagadas, como el golpe X de las
+# pistas. Sin notas, lo que queda es la resonancia de la caja: con la
+# guitarra medida, La2-La#2 sonaba casi tan fuerte como lo tocado en todos
+# los acordes, y por eso Am le ganaba a C y a Em.
+APAGADO = "X"
 
 
 def acordes_a_comparar(nombres, canciones):
@@ -164,6 +172,8 @@ def acordes_a_comparar(nombres, canciones):
     import pista as formato_compases
     acordes = dict(ACORDES_ABIERTOS)
     for nombre in nombres:
+        if nombre == APAGADO:
+            continue
         acorde = formato_compases.buscar_acorde(nombre, None, canciones)
         acordes[nombre] = tuple(formato_compases.notas_de(acorde, 0))
     return acordes
@@ -192,6 +202,7 @@ def modo_acordes(captura, analizador, nombres, segundos,
     eso es lo que hace falta para corregirlo.
     """
     acordes = acordes_a_comparar(nombres, cargar_canciones())
+    pedidos = [nombre for nombre in nombres if nombre != APAGADO]
     print(f"Diagnostico de acordes. Una etapa de {segundos:g} s por acorde.")
     print("En cada etapa rasguea SOLO el acorde que se pide: un golpe hacia")
     print("abajo, dejarlo sonar, y otro a los 2 segundos mas o menos.")
@@ -202,7 +213,11 @@ def modo_acordes(captura, analizador, nombres, segundos,
     medidos = []
     for tocado in nombres:
         print()
-        print(f"Ahora {tocado}: pon la mano.")
+        if tocado == APAGADO:
+            print("Ahora X: apoya la mano izquierda sobre todas las cuerdas,")
+            print("sin pisarlas, para que no suene ninguna nota, y rasguea.")
+        else:
+            print(f"Ahora {tocado}: pon la mano.")
         recorrer(captura, analizador, ESPERA_S, "     empieza en",
                  lambda _: None)
         captura.vaciar()
@@ -215,34 +230,34 @@ def modo_acordes(captura, analizador, nombres, segundos,
             oido, _ = nombrar(ataque.energias, acordes)
             columnas = " | ".join(informe_acorde(ataque.energias, nombre,
                                                  acordes)
-                                  for nombre in nombres)
+                                  for nombre in pedidos)
             print(f"  ~{oido or '?':<5} {columnas}")
             medidos.append({"tocado": tocado, "nivel": round(ataque.nivel, 5),
                             "energias": [float(e) for e in ataque.energias]})
         # Se guarda en cada etapa para que Ctrl+C no pierda lo medido.
         with open(ruta, "w", encoding="utf-8") as archivo:
-            json.dump({"acordes": {n: list(acordes[n]) for n in nombres},
+            json.dump({"acordes": {n: list(acordes[n]) for n in pedidos},
                        "golpes": medidos}, archivo)
 
     print()
-    print(tabla_de_aceptados(medidos, nombres, acordes))
+    print(tabla_de_aceptados(medidos, nombres, pedidos, acordes))
     print(f"Energias guardadas en {ruta}")
     return len(medidos)
 
 
-def tabla_de_aceptados(medidos, nombres, acordes):
+def tabla_de_aceptados(medidos, tocados, pedidos, acordes):
     """Cuantas veces aceptaria el juego cada acorde pedido, segun lo tocado.
 
     Lo correcto es la diagonal llena y el resto en cero: tocando Em, solo
-    tiene que pasar cuando se pide Em.
+    tiene que pasar cuando se pide Em, y con las cuerdas apagadas, nunca.
     """
     lineas = ["Lo que aceptaria el juego:",
               f"{'tocado':<8} {'golpes':>6}  "
-              + "  ".join(f"{'pide ' + n:>8}" for n in nombres)]
-    for tocado in nombres:
+              + "  ".join(f"{'pide ' + n:>8}" for n in pedidos)]
+    for tocado in tocados:
         propios = [m for m in medidos if m["tocado"] == tocado]
         celdas = []
-        for pedido in nombres:
+        for pedido in pedidos:
             aceptados = sum(
                 reconocer(m["energias"], acordes[pedido], nombre=pedido,
                           acordes=acordes).acertado

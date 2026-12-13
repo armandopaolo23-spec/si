@@ -82,3 +82,37 @@ def test_el_informe_dice_que_acorde_le_gano():
     for midi in (45, 57, 60):
         energias[midi - MIDI_MINIMO] = 0.2
     assert informe_acorde(energias, "Am", acordes) == "Am no 1.00 gana Em"
+
+
+def golpe_apagado(t, muestras, frecuencia=113.0):
+    """Cuerdas apagadas: un chasquido y la caja que resuena un momento."""
+    x = np.zeros(muestras)
+    inicio = int(t * SR)
+    n = min(int(0.6 * SR), muestras - inicio)
+    tiempo = np.arange(n) / SR
+    chasquido = np.random.default_rng(7).normal(0, 0.05, n) * np.exp(-tiempo / 0.01)
+    caja = 0.08 * np.sin(2 * np.pi * frecuencia * tiempo) * np.exp(-tiempo / 0.25)
+    x[inicio:inicio + n] = chasquido + caja
+    return x
+
+
+def test_la_etapa_x_mide_las_cuerdas_apagadas(tmp_path, capsys):
+    """X no es un acorde: no se pide ni se compara, pero se guarda lo que
+    sono, y en la tabla dice si alguno lo aceptaria (no deberia)."""
+    acordes = acordes_a_comparar(["X", "Em"], cargar_canciones())
+    assert "X" not in acordes
+    ruta = tmp_path / "medicion.json"
+    x = rasgueos_en([(12.5, acordes["Em"])], 16.0)
+    x += golpe_apagado(5.0, len(x)).astype(np.float32)
+
+    modo_acordes(CapturaFalsa(x), Analizador(), ["X", "Em"], 4.0, ruta)
+
+    salida = capsys.readouterr().out
+    assert "apoya la mano izquierda" in salida
+    tabla = salida[salida.index("Lo que aceptaria el juego"):].splitlines()
+    assert tabla[1].split() == ["tocado", "golpes", "pide", "Em"]
+    assert tabla[2].split() == ["X", "1", "0"]
+    assert tabla[3].split() == ["Em", "1", "1"]
+    guardado = json.loads(ruta.read_text(encoding="utf-8"))
+    assert list(guardado["acordes"]) == ["Em"]
+    assert [g["tocado"] for g in guardado["golpes"]] == ["X", "Em"]

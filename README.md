@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 728 pruebas, ~60 s
+python3 -m pytest tests/ -q          # 729 pruebas, ~60 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -336,6 +336,7 @@ python3 tocar.py --espera-ms 5000           # cuanto espera cada acorde
 python3 tocar.py --espera-ms 0              # espera sin limite
 python3 tocar.py --modo ritmo               # la pista no se detiene
 python3 detector_notas.py --acordes Em,Am,B7 --segundos 12   # que acepta
+python3 detector_notas.py --acordes X,C,G --segundos 12    # X: cuerdas apagadas
 ```
 
 Las pistas nuevas se escriben por compases (`FORMATO.md`) y las carga
