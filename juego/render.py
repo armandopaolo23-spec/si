@@ -17,7 +17,7 @@ from juego.geometria import (MARGEN_SALIDA_S, digitacion_de_acorde,
 from juego.sesion import (ACERTADA, AJUSTES, CALIBRACION, ESPERA, FALLADA,
                           JUGANDO, MENU, RESULTADOS, RITMO)
 from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
-                              FALLO, SIN_ALTURA, SIN_EVENTO)
+                              FALLO, INTENTO, SIN_ALTURA, SIN_EVENTO)
 from nucleo.pista import CUERDAS, GOLPES_APAGADOS
 
 ANCHO, ALTO = 960, 640
@@ -525,7 +525,7 @@ class Renderizador:
             (x - medio, y), (x + medio, y), (x, y + sentido * medio)])
 
     def _avisos(self, sesion):
-        colores = {ACIERTO: VERDE, FALLO: ROJO, EXTRA: AMBAR}
+        colores = {ACIERTO: VERDE, FALLO: ROJO, EXTRA: AMBAR, INTENTO: AMBAR}
         for aviso in sesion.avisos_vigentes():
             color = colores.get(aviso.tipo, TEXTO)
             self._centrado(aviso.texto, self.x_carril(aviso.carril),
@@ -725,6 +725,12 @@ class Renderizador:
         filas += [
             ("Fallos", f"{resumen.fallos}"),
             ("Notas de mas", _texto_extras(resumen)),
+        ]
+        if resumen.intentos:
+            # Aparte de las de mas: es lo que sono con la pista detenida
+            # mientras se buscaba el acorde, y no es un error (ver INTENTO).
+            filas.append(("Intentos esperando", f"{resumen.intentos}"))
+        filas += [
             ("Racha maxima", f"{resumen.racha_maxima}"),
         ]
         # Notas y rasgueos tienen sesgos distintos y se compensan por

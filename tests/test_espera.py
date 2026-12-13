@@ -15,7 +15,8 @@ from juego.sesion import (ESPERA, FALLADA, JUGANDO, MENU, RESULTADOS, RITMO,
                           Sesion)
 from nucleo.compases import cargar
 from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
-                              FALLO, GOLPE_A_TIEMPO, GOLPE_PERDIDO, SIN_EVENTO,
+                              FALLO, GOLPE_A_TIEMPO, GOLPE_PERDIDO, INTENTO,
+                              SIN_EVENTO,
                               Deteccion, EvaluadorEspera)
 from nucleo.pista import EventoAcorde, EventoGolpe, Pista, desde_dict
 from nucleo.simulacion import energias_de
@@ -84,7 +85,7 @@ def test_el_tiempo_no_se_califica():
 def test_un_intento_desafinado_avisa_y_sigue_esperando():
     ev = EvaluadorEspera(pista_de(nota(1.0, 40)))
     resultados = ev.avanzar(1.0, [tocada(1.0, 40, cents=60)])
-    assert tipos(resultados) == [EXTRA]
+    assert tipos(resultados) == [INTENTO]
     assert resultados[0].motivo == AFINACION
     assert resultados[0].error_cents == pytest.approx(60)
     assert ev.eventos_pendientes() == (0,)
@@ -95,7 +96,7 @@ def test_un_acorde_incompleto_dice_que_falto_y_sigue_esperando():
     ev = EvaluadorEspera(pista_de(acorde(1.0, EM, "Em")))
     sin_graves = tuple(m for m in EM if m not in (40, 47))
     resultados = ev.avanzar(1.0, [rasgueo(1.0, sin_graves)])
-    assert tipos(resultados) == [EXTRA]
+    assert tipos(resultados) == [INTENTO]
     assert resultados[0].motivo == ACORDE_INCOMPLETO
     assert set(resultados[0].faltantes) == {40, 47}
     assert ev.eventos_pendientes() == (0,)
@@ -104,8 +105,32 @@ def test_un_acorde_incompleto_dice_que_falto_y_sigue_esperando():
 def test_otro_acorde_no_sirve():
     ev = EvaluadorEspera(pista_de(acorde(1.0, EM, "Em")))
     resultados = ev.avanzar(1.0, [rasgueo(1.0, AM)])
-    assert tipos(resultados) == [EXTRA]
+    assert tipos(resultados) == [INTENTO]
     assert ev.eventos_pendientes() == (0,)
+
+
+def test_los_intentos_se_cuentan_aparte_de_las_notas_de_mas():
+    """Con la pista detenida quien toca sigue rasgueando mientras busca el
+    acorde, y los golpes hacia arriba no tocan los bajos: nada de eso es una
+    nota de mas."""
+    ev = EvaluadorEspera(pista_de(acorde(1.0, EM, "Em")))
+    arriba = tuple(m for m in EM if m not in (40, 47))
+    ev.avanzar(1.0, [rasgueo(1.0, arriba)], esperado_s=0.5)
+    ev.avanzar(1.0, [rasgueo(1.0, AM)], esperado_s=1.0)
+    resumen = ev.resumen
+    assert (resumen.intentos, resumen.extras) == (2, 0)
+    assert resumen.extras_por_motivo == {}
+    assert tipos(ev.avanzar(1.0, [rasgueo(1.0, EM)], esperado_s=1.5)) == [
+        ACIERTO]
+
+
+def test_fallar_antes_de_detenerse_si_es_de_mas():
+    """Dentro de la ventana pero con la pista todavia andando no es un
+    intento: es lo mismo que en el modo ritmo."""
+    ev = EvaluadorEspera(pista_de(nota(1.0, 40)))
+    resultados = ev.avanzar(0.95, [tocada(0.9, 40, cents=60)])
+    assert tipos(resultados) == [EXTRA]
+    assert (ev.resumen.extras, ev.resumen.intentos) == (1, 0)
 
 
 def test_un_intento_no_corta_la_racha_pero_saltear_si():
@@ -115,6 +140,7 @@ def test_un_intento_no_corta_la_racha_pero_saltear_si():
     ev.avanzar(2.0, [tocada(2.0, 45, cents=80)])     # intento fallido
     ev.avanzar(2.0, [tocada(2.0, 45)])
     assert ev.resumen.racha == 2
+    assert ev.resumen.intentos == 1
     ev.avanzar(3.0, esperado_s=5.0)                  # se acabo la espera
     assert ev.resumen.racha == 0
     assert ev.resumen.fallos == 1
@@ -151,7 +177,7 @@ def test_tocar_demasiado_antes_es_de_mas_y_no_resuelve_el_evento():
 def test_se_juzga_solo_el_primer_pendiente():
     """Tocar la nota que viene despues no adelanta nada."""
     ev = EvaluadorEspera(pista_de(nota(1.0, 40), nota(1.5, 45)))
-    assert tipos(ev.avanzar(1.0, [tocada(1.0, 45)])) == [EXTRA]
+    assert tipos(ev.avanzar(1.0, [tocada(1.0, 45)])) == [INTENTO]
     assert ev.eventos_pendientes() == (0, 1)
 
 
@@ -208,7 +234,7 @@ def test_con_la_pista_detenida_otro_acorde_sigue_siendo_un_intento():
     ev.avanzar(3.0)
     # Detenida, la sesion le pasa el reloj de pista, quieto en 3.0.
     resultados = ev.avanzar(3.0, [rasgueo(3.0, EM)])
-    assert tipos(resultados) == [EXTRA]
+    assert tipos(resultados) == [INTENTO]
     assert resultados[0].motivo == ACORDE_INCOMPLETO
     assert ev.indice_detencion == 3
 
@@ -281,6 +307,24 @@ def test_tras_el_acorde_los_golpes_siguen_el_ritmo_de_quien_toca():
         golpe + 0.6, [AtaqueFalso(golpe + 0.375, energias=energias_de(EM))])
     assert tipos(resultados) == [GOLPE_A_TIEMPO]
     assert resultados[0].error_s == pytest.approx(0.0, abs=1e-9)
+
+
+def test_rasguear_hacia_arriba_esperando_avisa_pero_no_es_de_mas():
+    """Lo que paso con la guitarra real: la pista se detiene en G y quien
+    toca sigue rasgueando abajo y arriba. Los de arriba no tocan los bajos."""
+    s = en_espera(pista_de(acorde(1.0, EM, "Em")))
+    arriba = tuple(m for m in EM if m not in (40, 47))
+    t = VISTA + 1.5                                 # ya detenida en Em
+    s.avanzar(t)
+    for i in range(4):
+        s.avanzar(t + 0.2, [AtaqueFalso(t, energias=energias_de(arriba))])
+        t += 0.4
+    assert [a.texto for a in s.avisos_vigentes()][-1] == "falta 6a 5a"
+    assert (s.resumen.intentos, s.resumen.extras) == (4, 0)
+    s.avanzar(t + 0.2, [AtaqueFalso(t, energias=energias_de(EM))])
+    s.avanzar(t + 5.0)
+    assert s.estado == RESULTADOS
+    assert (s.resumen.aciertos, s.resumen.extras) == (1, 0)
 
 
 def test_un_golpe_con_la_pista_detenida_en_t_cero_cuenta():

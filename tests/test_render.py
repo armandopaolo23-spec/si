@@ -437,6 +437,25 @@ def test_los_resultados_cuentan_los_golpes(pantalla, pistas):
     assert pinto_algo(pantalla)
 
 
+def test_los_resultados_cuentan_los_intentos(pantalla):
+    from juego.ajustes import Ajustes
+    from juego.sesion import ESPERA
+    from nucleo.pista import EventoNota, Pista
+    pista = Pista(titulo="una nota", bpm=60,
+                  eventos=(EventoNota(t=1.0, dur=1.0, midi=40),))
+    sesion = Sesion([pista], Ajustes(espera_s=0), modo=ESPERA)
+    sesion.empezar(0.0)
+    t = sesion.ventana_vista_s + 2.0                # detenida en la nota
+    sesion.avanzar(t)
+    sesion.avanzar(t + 0.2, [AtaqueFalso(t, midi_a_hz(45))])
+    sesion.avanzar(t + 1.2, [AtaqueFalso(t + 1.0, midi_a_hz(40))])
+    sesion.avanzar(t + 5.0)
+    assert sesion.estado == RESULTADOS
+    assert sesion.resumen.intentos == 1
+    Renderizador(pantalla).dibujar(sesion)
+    assert pinto_algo(pantalla)
+
+
 def test_cada_ajuste_se_dibuja_elegido(pantalla, pistas):
     from juego.ajustes import FILAS
     sesion = Sesion(pistas)

@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 724 pruebas, ~45 s
+python3 -m pytest tests/ -q          # 728 pruebas, ~60 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -349,8 +349,10 @@ juego distingue el formato por la clave `secciones`.
 **Modo espera** (el de defecto): cuando un acorde llega a la linea, la pista
 se detiene y no sigue hasta que suena bien. Arriba aparece "Toca Em" y,
 si hay limite, cuantos segundos faltan para saltarlo; al vencer cuenta como
-fallo. Tocar un poco antes de que llegue vale con la ventana de siempre. En
-este modo no se califica el tiempo, asi que los resultados no muestran
+fallo. Tocar un poco antes de que llegue vale con la ventana de siempre. Lo
+que suena con la pista detenida y no es lo pedido avisa igual ("falta 6a",
+"20c BAJO"), pero no cuenta como nota de mas: los resultados lo muestran
+aparte, en "Intentos esperando". En este modo no se califica el tiempo, asi que los resultados no muestran
 desfases ni sugieren corregirlos. **Modo ritmo**: el comportamiento de la
 fase 4. Se cambia con M en el menu o con `--modo`.
 
@@ -440,6 +442,9 @@ golpes pasan y se califican por el tiempo. Al aceptar el acorde, la pista
 sigue desde el instante del golpe y no desde que llego la deteccion (unos
 200 ms despues): si no, todos los golpes de detras quedarian adelantados
 para quien sigue el ritmo. Por eso, al aceptar, la pista da un saltito.
+Mientras espera es natural seguir rasgueando a ritmo; esos golpes son
+intentos y no notas de mas (con la guitarra real, cada golpe hacia arriba
+sumaba un "acorde incompleto" porque no toca los bajos).
 
 `tests/test_rasgueo_tocado.py` toca el ejercicio entero con audio
 sintetizado en los dos modos: 23 de 23, los 23 golpes abajo a tiempo y los

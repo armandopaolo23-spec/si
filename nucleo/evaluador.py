@@ -39,7 +39,7 @@ un ataque aislado, y castigar eso como un acorde perdido seria injusto.
 """
 
 import bisect
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from audio.analizador import (RETARDO_ONSET_S, SALTO, SALTOS_ACORDE,
                               SALTOS_VIDA, SR)
@@ -49,6 +49,11 @@ from nucleo.acordes import ACORDES_ABIERTOS, reconocer
 ACIERTO = "acierto"
 FALLO = "fallo"
 EXTRA = "extra"
+# Solo en el modo espera: lo que suena con la pista detenida y no es lo
+# pedido. No es una nota de mas: quien toca esta buscando el acorde, y
+# seguir rasgueando a ritmo mientras tanto es lo natural (ver
+# EvaluadorEspera). Lleva el mismo motivo que un EXTRA para poder avisar.
+INTENTO = "intento"
 # Lo que le pasa a un golpe de rasgueo, que se juzga aparte (ver arriba).
 GOLPE_A_TIEMPO = "golpe_a_tiempo"
 GOLPE_PERDIDO = "golpe_perdido"
@@ -143,7 +148,7 @@ class Deteccion:
 
 @dataclass(frozen=True)
 class Resultado:
-    tipo: str                  # ACIERTO, FALLO, EXTRA o los de golpes
+    tipo: str                  # ACIERTO, FALLO, EXTRA, INTENTO o de golpes
     indice: int = None         # evento de la pista
     deteccion: Deteccion = None
     error_s: float = None      # deteccion.t - evento.t; positivo = tarde
@@ -178,6 +183,8 @@ class Resumen:
     # Aparte del total: un golpe perdido no es un fallo (ver arriba).
     golpes_total: int = 0
     golpes_a_tiempo: int = 0
+    # Solo en el modo espera, y aparte de los extras (ver INTENTO).
+    intentos: int = 0
 
 
 class Evaluador:
@@ -216,6 +223,7 @@ class Evaluador:
         self._errores_cents = []
         self._extras_por_motivo = {}
         self._golpes_a_tiempo = 0
+        self._intentos = 0
 
     # ------------------------------------------------------------------ API
 
@@ -254,6 +262,7 @@ class Evaluador:
             extras_por_motivo=dict(self._extras_por_motivo),
             golpes_total=golpes,
             golpes_a_tiempo=self._golpes_a_tiempo,
+            intentos=self._intentos,
         )
 
     def eventos_pendientes(self):
@@ -443,9 +452,12 @@ class EvaluadorEspera(Evaluador):
     El reloj lo lleva la sesion; este evaluador le dice donde frenar
     (`t_detencion`) y ella le cuenta cuanto lleva esperando. Se juzga solo
     el primer acorde o nota pendiente: lo que suene mientras se lo espera es
-    un intento, y si no es lo pedido cuenta como de mas, con su motivo, sin
-    resolver el evento. Antes de llegar, vale tocarlo dentro de la misma
-    ventana que en el modo ritmo.
+    un intento, y si no es lo pedido se cuenta como INTENTO, con su motivo,
+    sin resolver el evento. No como nota de mas: con la guitarra real quien
+    toca sigue rasgueando a ritmo mientras busca el acorde, los golpes hacia
+    arriba no tocan las cuerdas graves, y cada uno sumaba un "acorde
+    incompleto" que no era un error. Antes de llegar, vale tocarlo dentro de
+    la misma ventana que en el modo ritmo, y si falla ahi si es de mas.
 
     Los golpes de rasgueo no detienen la pista: pasan y se juzgan por el
     tiempo como en el modo ritmo. Frenar en cada uno haria imposible llevar
@@ -498,6 +510,10 @@ class EvaluadorEspera(Evaluador):
         golpe = self._golpe_para(deteccion)
         if golpe is not None:
             return self._golpe_a_tiempo(golpe, deteccion)
+        if indice is not None and esperando and deteccion.t >= evento.t:
+            self._intentos += 1
+            return replace(self._resultado_extra(deteccion, **_motivo(motivo)),
+                           tipo=INTENTO)
         return self._extra(deteccion, **motivo)
 
     def _juzgar_detencion(self, deteccion, indice):
@@ -516,6 +532,12 @@ class EvaluadorEspera(Evaluador):
             return self._acertar(indice, deteccion, desviacion,
                                  error_s=0.0), {}
         return None, {"cercano": (indice, desviacion)}
+
+
+def _motivo(motivo):
+    """Completa los argumentos de _resultado_extra que el motivo no trae."""
+    return {"cercano": None, "acorde_fallado": None, "sin_altura": None,
+            **motivo}
 
 
 def _ventanas_de(eventos, tolerancias):

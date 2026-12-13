@@ -102,7 +102,7 @@ class Aviso:
     """Devolucion momentanea junto a la linea de golpe."""
 
     t_pista: float
-    tipo: str            # ACIERTO, FALLO o EXTRA
+    tipo: str            # ACIERTO, FALLO, EXTRA o INTENTO
     texto: str
     carril: int
 
