@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 818 pruebas, ~50 s
+python3 -m pytest tests/ -q          # 820 pruebas, ~60 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -255,9 +255,17 @@ Las notas de mas se desglosan por motivo: no sonaron claras (cuerda mal
 pisada, traste que zumba), desafinadas, acordes incompletos o fuera de lugar.
 Sin el desglose el numero no dice que corregir.
 
-Controles: en el menu, flechas para elegir, Enter para tocar y M para
-cambiar de modo; jugando, Esc vuelve al menu; en resultados, Enter va al
-menu y R repite.
+Controles: en el menu, arriba y abajo eligen, izquierda y derecha (o Tab)
+cambian de pestana entre Ejercicios y Canciones, Enter toca y M cambia de
+modo; jugando, Esc vuelve al menu; en resultados, Enter va al menu y R
+repite. A la derecha del menu va la ficha de la pista elegida: sus acordes,
+cuanto dura y si tiene karaoke.
+
+En el juego las notas bajan por un mastil: cada carril es una cuerda de su
+color (mas gruesa la 6a), las lineas que lo cruzan son los pulsos y en la
+linea de golpe hay un aro por cuerda. Un acierto deja una onda verde en las
+cuerdas que sonaron. Si dos avisos caen en la misma cuerda se muestra solo
+el ultimo.
 
 La nota hay que tocarla cuando **llena la caja** de la linea de golpe. La caja
 mide lo mismo que una nota a proposito: con solo una linea no se sabia si el

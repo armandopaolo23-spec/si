@@ -43,10 +43,14 @@ def _manejar_teclado(evento, sesion, analizador):
         return True
 
     if sesion.estado == MENU:
-        if evento.key in (pygame.K_UP, pygame.K_LEFT):
+        if evento.key == pygame.K_UP:
             sesion.mover_seleccion(-1)
-        elif evento.key in (pygame.K_DOWN, pygame.K_RIGHT):
+        elif evento.key == pygame.K_DOWN:
             sesion.mover_seleccion(1)
+        elif evento.key == pygame.K_LEFT:
+            sesion.cambiar_grupo(-1)
+        elif evento.key in (pygame.K_RIGHT, pygame.K_TAB):
+            sesion.cambiar_grupo(1)
         elif evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
             sesion.empezar(analizador.t_actual)
         elif evento.key == pygame.K_m:

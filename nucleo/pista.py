@@ -170,6 +170,8 @@ class Pista:
     capo: int = 0
     # Lineas de karaoke (nucleo/letra.py). Vacia si la pista no tiene letra.
     letra: tuple = field(default=())
+    # Pestana del menu donde aparece.
+    grupo: str = "Ejercicios"
 
     @property
     def duracion(self):

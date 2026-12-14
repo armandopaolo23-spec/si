@@ -112,6 +112,9 @@ class Aviso:
     tipo: str            # ACIERTO, FALLO, EXTRA o INTENTO
     texto: str
     carril: int
+    # Todos los carriles del evento, para que un acierto de acorde se vea
+    # en todas sus cuerdas. Vacio si no hubo evento (una nota de mas).
+    carriles: tuple = ()
 
 
 class Sesion:
@@ -137,6 +140,7 @@ class Sesion:
                        for evento in pista.eventos if evento.tipo == "acorde")
         self.escucha = Escucha(acordes)
         self._faciles = {}
+        self._ultima_de = {}     # pestana -> ultima pista elegida en ella
         self.t_pista = 0.0
         self.puntaje = 0
         self.avisos = []
@@ -194,12 +198,37 @@ class Sesion:
             self._faciles[self.seleccion] = facilitar(pista)
         return self._faciles[self.seleccion]
 
+    @property
+    def grupos(self):
+        """Las pestanas del menu, en el orden en que aparecen las pistas."""
+        return tuple(dict.fromkeys(pista.grupo for pista in self.pistas))
+
+    @property
+    def grupo(self):
+        return self.pistas[self.seleccion].grupo
+
+    def indices_del_grupo(self, grupo=None):
+        grupo = grupo or self.grupo
+        return [i for i, pista in enumerate(self.pistas) if pista.grupo == grupo]
+
     def mover_seleccion(self, delta):
         """En el menu elige pista; en los ajustes, que ajuste cambiar."""
         if self.estado == MENU:
-            self.seleccion = (self.seleccion + delta) % len(self.pistas)
+            indices = self.indices_del_grupo()
+            posicion = (indices.index(self.seleccion) + delta) % len(indices)
+            self.seleccion = indices[posicion]
         elif self.estado == AJUSTES:
             self.fila_ajuste = (self.fila_ajuste + delta) % len(FILAS)
+
+    def cambiar_grupo(self, delta):
+        """Pasa a la pestana de al lado, donde se habia quedado en ella."""
+        if self.estado != MENU or len(self.grupos) < 2:
+            return
+        self._ultima_de[self.grupo] = self.seleccion
+        grupos = self.grupos
+        siguiente = grupos[(grupos.index(self.grupo) + delta) % len(grupos)]
+        self.seleccion = self._ultima_de.get(
+            siguiente, self.indices_del_grupo(siguiente)[0])
 
     def cambiar_modo(self):
         """Alterna entre espera y ritmo. Solo desde el menu."""
@@ -575,9 +604,15 @@ class Sesion:
         return 1
 
     def _avisar(self, resultado, texto):
+        carriles = ()
+        if resultado.indice is not None:
+            carriles = tuple(carriles_de_evento(
+                self.pista_actual.eventos[resultado.indice],
+                self.pista_actual.afinacion))
         self.avisos.append(Aviso(t_pista=self.t_pista, tipo=resultado.tipo,
                                  texto=texto,
-                                 carril=self._carril_de_resultado(resultado)))
+                                 carril=self._carril_de_resultado(resultado),
+                                 carriles=carriles))
 
     def _podar_avisos(self):
         limite = self.t_pista - DURACION_AVISO_S

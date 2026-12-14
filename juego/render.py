@@ -44,6 +44,9 @@ COLORES_CUERDA = [
 # suelta de esa cuerda se veian practicamente iguales. Un tono claro y sin
 # matiz lee bien como "todas las cuerdas".
 COLOR_ACORDE = (216, 216, 228)
+COLOR_MASTIL = (23, 26, 36)     # apenas mas claro que el fondo
+COLOR_PULSO = (36, 40, 54)
+DURACION_ONDA_S = 0.35          # la onda de un acierto
 
 MARGEN_LATERAL = 150
 ALTURA_LINEA = 0.80        # fraccion de la pantalla donde esta la linea
@@ -57,7 +60,7 @@ CABECERA = 96
 MARGEN_CAJA = 4
 ALTO_CAJA = ALTO_NOTA + 2 * MARGEN_CAJA
 
-ALTO_FILA_MENU = 84
+ALTO_FILA_MENU = 62
 
 # Columna de golpes de rasgueo, en el margen izquierdo del highway: flechas
 # que bajan junto con los acordes hasta su propia caja de acierto.
@@ -89,7 +92,13 @@ TEXTO_MODO = {
     RITMO: "Modo ritmo: la pista sigue sola y califica el tiempo",
 }
 
-TEXTO_DIFICULTAD = {False: "Normal", True: "Facil: acordes cortos, solo abajo"}
+TEXTO_DIFICULTAD = {False: "Dificultad normal",
+                    True: "Facil: acordes cortos, solo golpes abajo"}
+
+# Menu: lista de pistas a la izquierda y ficha de la elegida a la derecha.
+MENU_X = 40
+MENU_Y = 136
+FICHA_X = 560
 
 # Que se escribe sobre cada nota que baja.
 ETIQUETA_DIGITACION = "digitacion"   # "6a 0": cuerda y traste
@@ -149,49 +158,129 @@ class Renderizador:
                            self.alto - 54, self.fuente_chica, AMBAR)
 
     def _menu(self, sesion):
-        self._texto("Tutor de guitarra", (MARGEN_LATERAL, 70),
-                    self.fuente_titulo)
-        self._texto("Flechas eligen, Enter toca, M modo, F dificultad, "
-                    "A ajustes, C calibracion, Esc sale",
-                    (MARGEN_LATERAL, 118), self.fuente_chica, TEXTO_TENUE)
-        self._texto(TEXTO_MODO[sesion.modo] + "   |   "
-                    + TEXTO_DIFICULTAD[sesion.facil], (MARGEN_LATERAL, 140),
-                    self.fuente_chica, ACENTO)
+        self._texto("Tutor de guitarra", (MENU_X, 30), self.fuente_titulo)
+        self._derecha(TEXTO_MODO[sesion.modo], self.ancho - MENU_X, 30,
+                      self.fuente_chica, ACENTO)
+        self._derecha(TEXTO_DIFICULTAD[sesion.facil], self.ancho - MENU_X, 52,
+                      self.fuente_chica, ACENTO)
 
-        # Con pistas generadas la lista ya no entra entera: se muestra una
-        # ventana que sigue a la seleccion y se avisa que hay mas.
-        primero, ultimo = _ventana_menu(len(sesion.pistas), sesion.seleccion,
-                                        self._pistas_visibles())
-        if primero > 0:
-            self._texto(f"... {primero} mas arriba", (MARGEN_LATERAL, 160),
-                        self.fuente_chica, TEXTO_TENUE)
-        y = 190
-        for indice in range(primero, ultimo):
+        # Pestanas: una por grupo de pistas, con cuantas tiene.
+        x = MENU_X
+        for grupo in sesion.grupos:
+            texto = f"{grupo}  {len(sesion.indices_del_grupo(grupo))}"
+            superficie = self.fuente.render(
+                texto, True, FONDO if grupo == sesion.grupo else TEXTO_TENUE)
+            pestana = pygame.Rect(x, 80, superficie.get_width() + 28, 34)
+            pygame.draw.rect(self.pantalla,
+                             ACENTO if grupo == sesion.grupo else PANEL,
+                             pestana, border_radius=17)
+            self.pantalla.blit(superficie,
+                               superficie.get_rect(center=pestana.center))
+            x = pestana.right + 10
+
+        self._lista_del_menu(sesion)
+        self._ficha(sesion.pistas[sesion.seleccion])
+        self._centrado("Flechas: arriba y abajo eligen, a los lados pestana    "
+                       "Enter toca    M modo    F dificultad    A ajustes    "
+                       "C calibracion",
+                       self.ancho // 2, self.alto - 30, self.fuente_chica,
+                       TEXTO_TENUE)
+
+    def _lista_del_menu(self, sesion):
+        indices = sesion.indices_del_grupo()
+        visibles = self._pistas_visibles()
+        primero, ultimo = _ventana_menu(len(indices),
+                                        indices.index(sesion.seleccion),
+                                        visibles)
+        ancho = FICHA_X - MENU_X - 24
+        y = MENU_Y
+        for indice in indices[primero:ultimo]:
             pista = sesion.pistas[indice]
             elegida = indice == sesion.seleccion
-            rect = pygame.Rect(MARGEN_LATERAL - 20, y - 14,
-                               self.ancho - 2 * MARGEN_LATERAL + 40, 62)
+            fila = pygame.Rect(MENU_X, y, ancho, ALTO_FILA_MENU - 8)
             if elegida:
-                pygame.draw.rect(self.pantalla, PANEL, rect, border_radius=8)
-                pygame.draw.rect(self.pantalla, ACENTO, rect, width=2,
-                                 border_radius=8)
-            self._texto(pista.titulo, (MARGEN_LATERAL, y),
-                        self.fuente, TEXTO if elegida else TEXTO_TENUE)
-            notas = sum(1 for e in pista.eventos if e.tipo == "nota")
-            acordes = sum(1 for e in pista.eventos if e.tipo == "acorde")
-            partes = [f"{pista.bpm:g} bpm"]
-            if notas:
-                partes.append(_plural(notas, "nota"))
-            if acordes:
-                partes.append(_plural(acordes, "acorde"))
-            partes.append(f"{pista.duracion:.0f} s")
-            detalle = "   ".join(partes)
-            self._texto(detalle, (MARGEN_LATERAL, y + 28), self.fuente_chica,
+                pygame.draw.rect(self.pantalla, PANEL, fila, border_radius=10)
+                pygame.draw.rect(self.pantalla, ACENTO, fila, width=2,
+                                 border_radius=10)
+            nombre, autor = _nombre_y_autor(pista.titulo)
+            self._texto(_recortar(nombre, self.fuente, ancho - 90),
+                        (fila.x + 16, fila.y + 8), self.fuente,
+                        TEXTO if elegida else _oscurecer(TEXTO, 0.75))
+            detalle = "   ".join(p for p in (
+                autor, f"{pista.duracion / 60:.0f} min" if pista.duracion >= 90
+                else f"{pista.duracion:.0f} s") if p)
+            self._texto(_recortar(detalle, self.fuente_chica, ancho - 90),
+                        (fila.x + 16, fila.y + 32), self.fuente_chica,
                         TEXTO_TENUE)
+            if pista.letra:
+                self._insignia("karaoke", fila.right - 12, fila.centery,
+                               ACENTO if elegida else TEXTO_TENUE)
             y += ALTO_FILA_MENU
-        if ultimo < len(sesion.pistas):
-            self._texto(f"... {len(sesion.pistas) - ultimo} mas abajo",
-                        (MARGEN_LATERAL, y - 6), self.fuente_chica, TEXTO_TENUE)
+        if primero > 0:
+            self._derecha(f"{primero} mas arriba", FICHA_X - 24, MENU_Y - 18,
+                          self.fuente_chica, TEXTO_TENUE)
+        if ultimo < len(indices):
+            self._derecha(f"{len(indices) - ultimo} mas abajo", FICHA_X - 24,
+                          y - 4, self.fuente_chica, TEXTO_TENUE)
+
+    def _insignia(self, texto, derecha, centro_y, color):
+        superficie = self.fuente_cuerda.render(texto, True, color)
+        caja = pygame.Rect(0, 0, superficie.get_width() + 14, 20)
+        caja.midright = (derecha, centro_y)
+        pygame.draw.rect(self.pantalla, color, caja, width=1, border_radius=10)
+        self.pantalla.blit(superficie, superficie.get_rect(center=caja.center))
+
+    def _ficha(self, pista):
+        """Lo que trae la pista elegida, en el panel de la derecha."""
+        caja = pygame.Rect(FICHA_X, MENU_Y, self.ancho - MENU_X - FICHA_X,
+                           self.alto - MENU_Y - 60)
+        pygame.draw.rect(self.pantalla, PANEL, caja, border_radius=12)
+        x, y, ancho = caja.x + 20, caja.y + 18, caja.width - 40
+        nombre, autor = _nombre_y_autor(pista.titulo)
+        for renglon in _envolver(nombre, self.fuente_titulo, ancho)[:2]:
+            self._texto(renglon, (x, y), self.fuente_titulo)
+            y += 38
+        if autor:
+            self._texto(_recortar(autor, self.fuente, ancho), (x, y),
+                        self.fuente, TEXTO_TENUE)
+            y += 30
+        y += 10
+
+        acordes = list(dict.fromkeys(e.nombre for e in pista.eventos
+                                     if e.tipo == "acorde"))
+        notas = sum(1 for e in pista.eventos if e.tipo == "nota")
+        if acordes:
+            self._texto("Acordes", (x, y), self.fuente_chica, TEXTO_TENUE)
+            y += 22
+            x_chip = x
+            for nombre in acordes:
+                superficie = self.fuente.render(nombre, True, TEXTO)
+                chip = pygame.Rect(x_chip, y, superficie.get_width() + 18, 28)
+                if chip.right > caja.right - 20:
+                    x_chip, y = x, y + 34
+                    chip.topleft = (x_chip, y)
+                if y > caja.bottom - 110:
+                    break
+                pygame.draw.rect(self.pantalla, _oscurecer(COLOR_ACORDE, 0.22),
+                                 chip, border_radius=8)
+                self.pantalla.blit(superficie,
+                                   superficie.get_rect(center=chip.center))
+                x_chip = chip.right + 8
+            y += 44
+        partes = [f"{pista.bpm:g} bpm", _duracion(pista.duracion)]
+        if notas:
+            partes.insert(0, _plural(notas, "nota"))
+        if acordes:
+            cambios = sum(1 for e in pista.eventos if e.tipo == "acorde")
+            partes.insert(0, _plural(cambios, "acorde"))
+        self._texto("   ".join(partes), (x, y), self.fuente_chica, TEXTO)
+        y += 26
+        if pista.grupo == "Canciones":
+            self._texto("Karaoke: si" if pista.letra else
+                        "Sin letra: python3 bajar_letras.py", (x, y),
+                        self.fuente_chica, VERDE if pista.letra else TEXTO_TENUE)
+        self._centrado("Enter para tocar", caja.centerx, caja.bottom - 34,
+                       self.fuente, ACENTO)
 
     def _ajustes(self, sesion):
         self._texto("Ajustes", (MARGEN_LATERAL, 50), self.fuente_titulo)
@@ -365,11 +454,11 @@ class Renderizador:
 
     def _pistas_visibles(self):
         """Cuantas filas del menu entran, dejando lugar para el aviso de abajo."""
-        return max(1, (self.alto - 190 - 40) // ALTO_FILA_MENU)
+        return max(1, (self.alto - MENU_Y - 60) // ALTO_FILA_MENU)
 
     def _juego(self, sesion):
         pista = sesion.pista_actual
-        self._carriles(pista)
+        self._carriles(sesion)
         self._linea_de_golpe()
         self._golpes(sesion)
         self._notas(sesion)
@@ -380,12 +469,33 @@ class Renderizador:
         self._letra(sesion)
         self._pie(sesion)
 
-    def _carriles(self, pista):
+    def _carriles(self, sesion):
+        """La pista por donde bajan las notas: un mastil visto de frente.
+
+        Cada carril es una cuerda, mas gruesa la 6a que la 1a, y las lineas
+        de pulso cruzan el mastil para que se vea venir el ritmo.
+        """
+        pista = sesion.pista_actual
+        izquierda = MARGEN_LATERAL - 30
+        mastil = pygame.Rect(izquierda, CABECERA, self.ancho - 2 * izquierda,
+                             self.y_linea - CABECERA)
+        pygame.draw.rect(self.pantalla, COLOR_MASTIL, mastil)
+
+        por_pulso = 60.0 / pista.bpm
+        desde = max(0, math.ceil(sesion.t_pista / por_pulso))
+        hasta = math.floor((sesion.t_pista + sesion.ventana_vista_s) / por_pulso)
+        for pulso in range(desde, hasta + 1):
+            y = self.y_de(pulso * por_pulso - sesion.t_pista,
+                          sesion.ventana_vista_s)
+            pygame.draw.line(self.pantalla, COLOR_PULSO, (mastil.left, y),
+                             (mastil.right, y), 1)
+
         for carril in range(1, CUERDAS + 1):
             x = self.x_carril(carril)
             color = COLORES_CUERDA[indice_carril(carril)]
-            pygame.draw.line(self.pantalla, _oscurecer(color, 0.28),
-                             (x, CABECERA), (x, self.y_linea), 1)
+            pygame.draw.line(self.pantalla, _oscurecer(color, 0.6),
+                             (x, CABECERA), (x, self.y_linea),
+                             1 + (carril > 2) + (carril > 4))
             etiqueta = f"{carril}a  {nombre_midi(pista.afinacion[CUERDAS - carril])}"
             self._centrado(etiqueta, x, self.y_linea + 22, self.fuente_chica,
                            _oscurecer(color, 0.75))
@@ -465,15 +575,22 @@ class Renderizador:
                          rect.centery)))
 
     def _linea_de_golpe(self):
-        """Caja de acierto: la nota la llena justo cuando hay que tocarla."""
+        """Caja de acierto: la nota la llena justo cuando hay que tocarla.
+
+        Sobre cada cuerda va un aro de su color, donde cae la nota.
+        """
         y = self.y_linea
         izquierda = MARGEN_LATERAL - 30
         ancho = self.ancho - 2 * izquierda
         caja = pygame.Rect(izquierda, y - ALTO_CAJA / 2, ancho, ALTO_CAJA)
-        pygame.draw.rect(self.pantalla, _oscurecer(LINEA_GOLPE, 0.12), caja,
+        pygame.draw.rect(self.pantalla, _oscurecer(LINEA_GOLPE, 0.10), caja,
                          border_radius=8)
-        pygame.draw.rect(self.pantalla, LINEA_GOLPE, caja, width=2,
-                         border_radius=8)
+        pygame.draw.rect(self.pantalla, _oscurecer(LINEA_GOLPE, 0.7), caja,
+                         width=2, border_radius=8)
+        for carril in range(1, CUERDAS + 1):
+            color = COLORES_CUERDA[indice_carril(carril)]
+            pygame.draw.circle(self.pantalla, _oscurecer(color, 0.7),
+                               (int(self.x_carril(carril)), y), 9, width=2)
 
     def _golpes(self, sesion):
         """Columna del rasgueo: flechas abajo y arriba, acentos y apagados.
@@ -532,10 +649,24 @@ class Renderizador:
 
     def _avisos(self, sesion):
         colores = {ACIERTO: VERDE, FALLO: ROJO, EXTRA: AMBAR, INTENTO: AMBAR}
-        for aviso in sesion.avisos_vigentes():
+        # Uno por carril, el mas nuevo: dos textos en el mismo lugar se
+        # pisan y no se lee ninguno.
+        ultimos = {aviso.carril: aviso for aviso in sesion.avisos_vigentes()}
+        for aviso in ultimos.values():
             color = colores.get(aviso.tipo, TEXTO)
-            self._centrado(aviso.texto, self.x_carril(aviso.carril),
-                           self.y_linea + 48, self.fuente_chica, color)
+            x = self.x_carril(aviso.carril)
+            self._centrado(aviso.texto, x, self.y_linea + 48,
+                           self.fuente_chica, color)
+            # Un acierto deja una onda en cada cuerda que sono.
+            edad = sesion.t_pista - aviso.t_pista
+            if aviso.tipo == ACIERTO and 0 <= edad < DURACION_ONDA_S:
+                avance = edad / DURACION_ONDA_S
+                for carril in aviso.carriles or (aviso.carril,):
+                    pygame.draw.circle(self.pantalla,
+                                       _oscurecer(VERDE, 1.0 - avance),
+                                       (int(self.x_carril(carril)),
+                                        self.y_linea),
+                                       int(10 + 26 * avance), width=3)
 
     def _cabecera(self, sesion):
         pista = sesion.pista_actual
@@ -849,6 +980,16 @@ def _texto_tiempo(error_s):
     if abs(ms) < 5:
         return "clavado en tiempo"
     return f"{abs(ms):.0f} ms {'tarde' if ms > 0 else 'temprano'}"
+
+
+def _nombre_y_autor(titulo):
+    """("Beso", "Josean Log") de "Beso, de Josean Log"; sin autor, ""."""
+    nombre, separador, autor = titulo.partition(", de ")
+    return (nombre, autor) if separador else (titulo, "")
+
+
+def _duracion(segundos):
+    return f"{int(segundos // 60)}:{int(segundos % 60):02d}"
 
 
 def _ventana_menu(total, seleccion, visibles):

@@ -38,6 +38,7 @@ Controles:
 
 import argparse
 import glob
+import pathlib
 import sys
 from dataclasses import replace
 
@@ -63,11 +64,13 @@ def rutas_de_pistas(argumentos):
 
 
 def cargar_con_letra(ruta, canciones):
-    """La pista con su karaoke, si hay letra en pistas/letras/."""
+    """La pista con su karaoke, si hay letra en pistas/letras/, y su grupo."""
     pista, perdidas = letra.agregar(cargar(ruta, canciones), ruta)
     for texto in perdidas:
         print(f"{letra.ruta_de_letra(ruta)}: no encuentro en la pista los "
               f"acordes de \"{texto.strip()}\"", file=sys.stderr)
+    if pathlib.Path(ruta).parent.name == "canciones":
+        pista = replace(pista, grupo="Canciones")
     return pista
 
 

@@ -314,7 +314,27 @@ def test_un_menu_con_muchas_pistas_se_dibuja_sin_desbordar(pantalla, pistas):
     for _ in range(len(muchas)):
         renderizador.dibujar(sesion)
         sesion.mover_seleccion(1)
-    assert 190 + renderizador._pistas_visibles() * 84 <= renderizador.alto
+    from juego.render import ALTO_FILA_MENU, MENU_Y
+    # La lista termina antes de la ayuda del pie.
+    assert (MENU_Y + renderizador._pistas_visibles() * ALTO_FILA_MENU
+            <= renderizador.alto - 50)
+
+
+def test_las_pestanas_separan_canciones_de_ejercicios(pantalla, pistas):
+    from dataclasses import replace
+    cancion = replace(pistas[0], titulo="Beso, de Alguien", grupo="Canciones")
+    sesion = Sesion([pistas[0], pistas[1], cancion])
+    assert sesion.grupos == ("Ejercicios", "Canciones")
+    sesion.mover_seleccion(1)
+    sesion.mover_seleccion(1)
+    assert sesion.seleccion == 0            # da la vuelta dentro de la pestana
+    sesion.mover_seleccion(1)
+    sesion.cambiar_grupo(1)
+    assert sesion.seleccion == 2
+    sesion.cambiar_grupo(1)
+    assert sesion.seleccion == 1            # vuelve a donde estaba
+    Renderizador(pantalla).dibujar(sesion)
+    assert pinto_algo(pantalla)
 
 
 def _pista_de_un_acorde(forma, capo=0):

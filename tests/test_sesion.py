@@ -220,6 +220,20 @@ def test_un_acierto_deja_un_aviso_en_su_carril():
     assert avisos[0].texto == "PERFECTO"
 
 
+def test_el_aviso_de_un_acorde_lleva_todas_sus_cuerdas():
+    from nucleo.simulacion import energias_de
+    s = sesion([_con_gm()], ventana_vista_s=3.0)
+    s.empezar(0.0)
+    notas = s.pista_actual.eventos[0].notas
+    s.avanzar(3.0, [AtaqueFalso(3.0, energias=energias_de(notas))])
+    (aviso,) = s.avisos_vigentes()
+    # Los mismos carriles que ocupa el bloque del acorde al bajar.
+    from juego.geometria import carriles_de_evento
+    assert aviso.carriles == tuple(carriles_de_evento(
+        s.pista_actual.eventos[0], s.pista_actual.afinacion))
+    assert len(aviso.carriles) > 1
+
+
 @pytest.mark.parametrize("error_s, texto", [
     (0.02, "PERFECTO"), (-0.045, "BIEN"), (0.045, "BIEN"),
     (-0.08, "PRONTO"), (0.08, "TARDE")])
