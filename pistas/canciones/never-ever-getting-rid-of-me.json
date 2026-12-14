@@ -1,0 +1,17 @@
+{
+  "cancion_id": 47,
+  "titulo": "Never Ever Getting Rid of Me",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["G"], ["G"], ["A"], ["C"], ["Cm"], ["G"], ["A"], ["C"],
+        ["Cm"], ["F"], ["G"], ["Bb"], ["C"], ["F"], ["G"], ["Bb"],
+        ["C"], ["F"], ["G"], ["Bb"], ["C"], ["G"], ["A"], ["C"],
+        ["Cm"], ["G"], ["A"], ["C"], ["Cm"], ["F"], ["G"], ["Bb"],
+        ["C"], ["F"], ["G"], ["Bb"], ["C"], ["F"], ["G"], ["Bb"],
+        ["C"], ["F"], ["G"], ["Bb"], ["C"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

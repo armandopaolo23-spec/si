@@ -108,13 +108,17 @@ class _Pendiente:
 
 
 class Analizador:
-    """Alimentar con procesar(bloque); devuelve la lista de ataques nuevos."""
+    """Alimentar con procesar(bloque); devuelve la lista de ataques nuevos.
+
+    onset es el DetectorOnset a usar; sin el, uno con los valores de
+    audio/onset.py. El diagnostico de rasgueo lo cambia para comparar ajustes.
+    """
 
     def __init__(self, sr=SR, marco=MARCO, salto=SALTO,
                  umbral_ruido=UMBRAL_RUIDO, conf_minima=CONF_MINIMA,
                  saltos_espera=SALTOS_ESPERA, saltos_pitch=SALTOS_PITCH,
                  saltos_vida=SALTOS_VIDA, saltos_acorde=SALTOS_ACORDE,
-                 refractario_s=REFRACTARIO_S,
+                 refractario_s=REFRACTARIO_S, onset=None,
                  retardo_onset_s=RETARDO_ONSET_S, fmin=FMIN, fmax=FMAX):
         self.sr = sr
         self.marco = marco
@@ -130,7 +134,7 @@ class Analizador:
         self.fmin = fmin
         self.fmax = fmax
 
-        self._onset = DetectorOnset(sr)
+        self._onset = onset or DetectorOnset(sr)
         self._medidor = MedidorArmonico(sr)
         self._buffer = np.zeros(marco, dtype=np.float64)
         # Buffer aparte y mas largo para el analisis armonico del acorde.
@@ -249,6 +253,11 @@ class Analizador:
 
         if f0 is None and energias is None:
             self.descartados += 1
+            # Lo que no se pudo medir no era un golpe, y no tiene por que
+            # tapar al que venga detras: el corte seco de una nota dispara
+            # un ataque falso que la puerta cierra enseguida, y sin esto el
+            # refractario se comia la nota siguiente.
+            self._t_ultimo_disparo = -1e9
             return []
         return [Ataque(t=pendiente.t, nivel=pendiente.nivel,
                        flujo=pendiente.flujo, umbral=pendiente.umbral,

@@ -1,0 +1,19 @@
+{
+  "cancion_id": 49,
+  "titulo": "Pareja del año (tutorial)",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["C"], ["Em"], ["Am"], ["F"], ["C"], ["Em"], ["Am"], ["C"],
+        ["Em"], ["Am"], ["F"], ["C"], ["Em"], ["Am"], ["F"], ["C"],
+        ["Em"], ["Am"], ["F"], ["C"], ["Em"], ["Am"], ["F"], ["C"],
+        ["E"], ["Am"], ["F"], ["C"], ["Em"], ["Am"], ["F"], ["C"],
+        ["Em"], ["Am"], ["F"], ["C"], ["E"], ["Am"], ["C"], ["Em"],
+        ["Am"], ["F"], ["C"], ["Em"], ["Am"], ["C"], ["Em"], ["Am"],
+        ["F"], ["C"], ["Em"], ["Am"], ["F"], ["C"], ["Em"], ["Am"],
+        ["F"], ["C"], ["Em"], ["Am"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

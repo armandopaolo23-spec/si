@@ -1,0 +1,11 @@
+{
+  "titulo": "Rasgueo 3: con pausas",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "G D Em C", "repetir": 2, "compases": [["G"], ["D"], ["Em"], ["C"]]},
+    {"nombre": "Final", "compases": [["G"]]}
+  ],
+  "orden": ["G D Em C", "Final"],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

@@ -1,0 +1,28 @@
+{
+  "cancion_id": 31,
+  "titulo": "Harvey, de Her's",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["Bm"], ["E"], ["A"], ["F#m"], ["Bm"], ["E"], ["A"], ["A#dim7"],
+        ["Bm9"], ["Bm"], ["E6"], ["E"], ["E6"], ["E"], ["A9"], ["A"],
+        ["F#m9"], ["F#m"], ["F#m9"], ["F#m"], ["Bm9"], ["Bm"], ["E6"], ["E"],
+        ["E6"], ["E"], ["E9"], ["A"], ["A#dim7"], ["Bm"], ["E"], ["Amaj7"],
+        ["A#dim7"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"], ["Bm"], ["E"], ["Amaj7"],
+        ["A#dim7"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"], ["Bm"], ["E"], ["Amaj7"],
+        ["F#m"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"], ["Bm"], ["E"], ["Amaj7"],
+        ["F#m"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"], ["Bm"], ["E"], ["Amaj7"],
+        ["A#dim7"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"], ["Bm"], ["E"], ["Amaj7"],
+        ["A#dim7"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"], ["Bm"], ["E"], ["Amaj7"],
+        ["F#m"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"], ["Bm"], ["E"], ["Amaj7"],
+        ["F#m"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"], ["A/B"], ["Db/F"], ["E"],
+        ["E6"], ["E"], ["Fdim"], ["A/B"], ["Db/F"], ["Bm"], ["E"], ["E6"],
+        ["Bm"], ["E"], ["Amaj7"], ["F#m"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"],
+        ["Bm"], ["E"], ["Amaj7"], ["F#m"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"],
+        ["Bm"], ["E"], ["Amaj7"], ["F#m"], ["Bm"], ["E"], ["Amaj7"], ["A#dim7"],
+        ["Bm"], ["E"], ["Amaj7"]
+    ]}
+  ],
+  "rasgueo": 0
+}

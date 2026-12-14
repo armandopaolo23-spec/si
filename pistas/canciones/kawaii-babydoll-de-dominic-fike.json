@@ -1,0 +1,17 @@
+{
+  "cancion_id": 36,
+  "titulo": "Kawaii Babydoll, de Dominic Fike",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["Dm"], ["A"], ["Dm"], ["A"], ["Gm"], ["Dm"], ["A"], ["Dm"],
+        ["A"], ["Gm"], ["Dm"], ["A"], ["Dm"], ["A"], ["Gm"], ["Dm"],
+        ["A"], ["Dm"], ["A"], ["Gm"], ["Dm"], ["A"], ["Dm"], ["A"],
+        ["Dm"], ["A"], ["Gm"], ["Dm"], ["A"], ["Dm"], ["A"], ["Gm"],
+        ["Dm"], ["A"], ["Dm"], ["A"], ["Dm"], ["A"], ["Gm"], ["Dm"],
+        ["A"], ["Dm"], ["A"], ["Gm"]
+    ]}
+  ],
+  "rasgueo": 0
+}

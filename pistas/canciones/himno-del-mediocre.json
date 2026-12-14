@@ -1,0 +1,25 @@
+{
+  "cancion_id": 33,
+  "titulo": "Himno del mediocre",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["Bbm"], ["Eb"], ["Ab"], ["Db"], ["Gdim"], ["Gdim"], ["C7"], ["Fm"],
+        ["Bbm"], ["Gdim"], ["C7"], ["Fm"], ["C7"], ["Fm"], ["Bbm"], ["Gdim"],
+        ["C7"], ["Fm"], ["Fm"], ["Gm"], ["C7"], ["F"], ["Dm"], ["Gm"],
+        ["C7"], ["F"], ["Dm"], ["Gm"], ["C7"], ["Am"], ["Dm"], ["Gm"],
+        ["Bbm"], ["F"], ["Bbm"], ["Eb"], ["Ab"], ["Db"], ["Gdim"], ["Gdim"],
+        ["C7"], ["Fm"], ["Fm"], ["Bbm"], ["Bbm"], ["Gm"], ["C7"], ["Fm"],
+        ["Gm"], ["C7"], ["F"], ["Dm"], ["Gm"], ["C7"], ["F"], ["Dm"],
+        ["Gm"], ["C7"], ["Am"], ["Dm"], ["Gm"], ["Bbm"], ["F"], ["Am"],
+        ["Dm"], ["Eb"], ["F"], ["Bb"], ["Eb"], ["Am"], ["D"], ["Gm"],
+        ["Eb"], ["F"], ["Bb"], ["Eb"], ["Am"], ["D"], ["Gm"], ["Eb"],
+        ["F"], ["Bb"], ["Eb"], ["Am"], ["D"], ["G"], ["Eb"], ["F"],
+        ["Bb"], ["Eb"], ["Am"], ["D"], ["G"], ["Eb"], ["F"], ["Bb"],
+        ["Eb"], ["Am"], ["D"], ["G"], ["Eb"], ["F"], ["Bb"], ["Eb"],
+        ["Am"], ["D"], ["G"]
+    ]}
+  ],
+  "rasgueo": 0
+}

@@ -1,0 +1,14 @@
+{
+  "cancion_id": 61,
+  "titulo": "Yo perdí el corazón, de Los Kipus",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["Dm"], ["G7"], ["C"], ["E"], ["Am"], ["F"], ["E"], ["Dm"],
+        ["G7"], ["C"], ["E"], ["Am"], ["F"], ["E"], ["Am"], ["E"],
+        ["Am"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

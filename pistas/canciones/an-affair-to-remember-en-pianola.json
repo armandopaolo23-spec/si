@@ -1,0 +1,22 @@
+{
+  "cancion_id": 10,
+  "titulo": "An Affair to Remember, en pianola",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["F"], ["Fdim"], ["C"], ["Cm"], ["Gm"], ["C7"], ["F"], ["Dm7"],
+        ["G"], ["Em7"], ["C"], ["Am7"], ["Dm7"], ["G9"], ["G7"], ["Gm7"],
+        ["C9"], ["Caug"], ["F"], ["Fdim"], ["C"], ["Cm"], ["Gm"], ["C7"],
+        ["Cm6"], ["D7"], ["D9"], ["D7"], ["Gm"], ["Bbdim"], ["Am7"], ["E"],
+        ["Abm6"], ["Gm7"], ["Eb"], ["Am7"], ["D9"], ["D7"], ["Gm7"], ["Gm6"],
+        ["C7"], ["F"], ["F"], ["Fdim"], ["C"], ["Cm"], ["Gm"], ["G"],
+        ["F"], ["Dm7"], ["G"], ["Em7"], ["C"], ["Am7"], ["Dm7"], ["G9"],
+        ["G7"], ["Gm7"], ["C9"], ["Caug"], ["F"], ["Fdim"], ["C"], ["Cm"],
+        ["Gm"], ["C7"], ["Cm6"], ["D7"], ["D9"], ["D7"], ["Gm"], ["Bbdim"],
+        ["Am7"], ["E"], ["Abm6"], ["Gm7"], ["Eb"], ["Am7"], ["D9"], ["D7"],
+        ["Gm7"], ["Gm6"], ["C7"], ["F"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

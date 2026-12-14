@@ -1,0 +1,11 @@
+{
+  "titulo": "Rasgueo 4: acentos",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Am C G Em", "repetir": 2, "compases": [["Am"], ["C"], ["G"], ["Em"]]},
+    {"nombre": "Final", "compases": [["Am"]]}
+  ],
+  "orden": ["Am C G Em", "Final"],
+  "rasgueo": {"subdivision": 8, "golpes": ["D>", "U", "D", "U", "D>", "U", "D", "U"]}
+}

@@ -1,0 +1,22 @@
+{
+  "cancion_id": 13,
+  "titulo": "Baka Mitai",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["Gm"], ["Dm7"], ["Cm7"], ["F"], ["Bb"], ["Bbaug"], ["Dm7"], ["Gm"],
+        ["Cm7"], ["D7"], ["Gm"], ["Ebmaj7"], ["Dm7"], ["Cm7"], ["D7"], ["Gm"],
+        ["Cm7"], ["F"], ["Dm7"], ["G7"], ["Cm7"], ["Dsus4"], ["D"], ["Cmaj7"],
+        ["D"], ["Bm7"], ["Em7"], ["Am7"], ["D"], ["G"], ["Gm"], ["Dm7"],
+        ["Cm7"], ["F"], ["Bb"], ["Bbaug"], ["Dm7"], ["Gm"], ["Cm7"], ["D7"],
+        ["Gm"], ["Ebmaj7"], ["Dm7"], ["Cm7"], ["D7"], ["Gm"], ["Cm7"], ["F"],
+        ["Dm7"], ["G7"], ["Cm7"], ["Dsus4"], ["D"], ["Cmaj7"], ["D"], ["Bm7"],
+        ["Em7"], ["Am7"], ["D"], ["G"], ["G7"], ["Cmaj7"], ["D7"], ["Bm7"],
+        ["Em"], ["Am"], ["B7"], ["Em7"], ["G7"], ["A7"], ["Cm"], ["Bm7"],
+        ["Em7"], ["Am7"], ["D"], ["G"], ["Cmaj7"], ["D"], ["Bm7"], ["Em7"],
+        ["Am7"], ["D"], ["G"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}
