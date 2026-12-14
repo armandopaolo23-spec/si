@@ -15,7 +15,7 @@ simultaneas son un acorde, y ahi el tipo de evento es "acorde".
 
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from audio.notas import CUERDAS_ESTANDAR, hz_a_midi, nombre_a_midi, nombre_midi
 from audio.yin import FMAX, FMIN
@@ -181,6 +181,30 @@ class Pista:
     def pulso(self, t):
         """Numero de pulso (beat) en el que cae un instante, base 0."""
         return t * self.bpm / 60.0
+
+
+def a_velocidad(pista, factor):
+    """La misma pista mas lenta: factor 0.7 la toca al 70 % de su tempo.
+
+    Se estira todo por igual (acordes, golpes, notas y la letra), asi que
+    la cancion suena igual pero con mas tiempo para cada cambio.
+    """
+    if factor == 1:
+        return pista
+    estirar = 1.0 / factor
+
+    def evento(e):
+        if e.tipo == "golpe":
+            return replace(e, t=e.t * estirar)
+        return replace(e, t=e.t * estirar, dur=e.dur * estirar)
+
+    letra = tuple(replace(linea,
+                          marcas=tuple((t * estirar, columna)
+                                       for t, columna in linea.marcas),
+                          fin=linea.fin * estirar)
+                  for linea in pista.letra)
+    return replace(pista, bpm=pista.bpm * factor, letra=letra,
+                   eventos=tuple(evento(e) for e in pista.eventos))
 
 
 def _es_numero(valor):

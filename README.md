@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 820 pruebas, ~60 s
+python3 -m pytest tests/ -q          # 839 pruebas, ~100 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -256,8 +256,9 @@ pisada, traste que zumba), desafinadas, acordes incompletos o fuera de lugar.
 Sin el desglose el numero no dice que corregir.
 
 Controles: en el menu, arriba y abajo eligen, izquierda y derecha (o Tab)
-cambian de pestana entre Ejercicios y Canciones, Enter toca y M cambia de
-modo; jugando, Esc vuelve al menu; en resultados, Enter va al menu y R
+cambian de pestana entre Ejercicios y Canciones, Enter toca, M cambia de
+modo, F pasa a facil y V baja la velocidad (de a 10 % hasta 50 %, despues
+vuelve a 100 %); jugando, Esc vuelve al menu; en resultados, Enter va al menu y R
 repite. A la derecha del menu va la ficha de la pista elegida: sus acordes,
 cuanto dura y si tiene karaoke.
 
@@ -598,12 +599,10 @@ en canciones.json.
 
 Lo que es aproximado:
 
-- Un acorde por compas. La pagina dice en que silaba cambia, no cuanto
-  dura; en modo espera no importa, en modo ritmo algun cambio puede caer
-  antes o despues que en la grabacion.
-- 70 bpm como maximo, para aprender. Las que traen rasgueo en
-  canciones.json lo usan (y su compas si es de 3 o 6); las demas, el
-  clasico D - D U - U D U.
+- Sin letra sincronizada (ver abajo), un acorde por compas a 70 bpm como
+  maximo. La pagina dice en que silaba cambia, no cuanto dura.
+- Las que traen rasgueo en canciones.json lo usan (y su compas si es de 3
+  o 6); las demas, el clasico D - D U - U D U.
 
 Tocadas con rasgueos simulados perfectos se aceptan 3828 de 3933 acordes
 (97.3%). Lo que falla es siempre un acorde contra otro casi igual de la
@@ -625,6 +624,31 @@ bajo del acorde: F#m7/E en la pagina es el F#m7 de la pista.
 python3 bajar_letras.py
 ```
 
+### Letra sincronizada: los acordes en su tiempo real
+
+`bajar_letras.py` tambien busca cada cancion en lrclib.net, que tiene letras
+sincronizadas (en que segundo de la grabacion se canta cada linea), y
+guarda la version que mas se parece a la letra con acordes en
+`pistas/letras/<nombre>.lrc`. Con ese archivo el juego arma la pista de
+nuevo al cargarla (nucleo/sincronia.py):
+
+1. Empareja en orden las palabras de la hoja con las de la LRC.
+2. Cada acorde cae cuando se canta la palabra que tiene debajo; los que no
+   tienen palabra (la entrada, un solo) se reparten entre sus vecinos.
+3. Cada cambio se corre al golpe hacia abajo mas cercano del rasgueo, al
+   bpm de canciones.json o, si no lo trae, a uno estimado de la letra.
+
+Asi la cancion dura lo que la grabacion y la letra va a su ritmo, palabra
+por palabra. Las canciones van al tempo real, muchas mas rapido que los 70
+bpm de antes: la **velocidad** (V en el menu, o en los ajustes) las estira
+toda por igual, letra incluida. Hoy hay letra sincronizada para 51 de las
+53 canciones; Desolado y Kawaii Babydoll no estan en lrclib y quedan como
+antes. El bpm estimado no siempre acierta (a veces sale el doble o la
+mitad): los cambios de acorde igual caen donde van, pero el rasgueo queda
+mas apretado o mas suelto que el de la grabacion. Tocadas perfectas, las
+canciones sincronizadas aceptan 3903 de 4008 acordes (97.4 %), con los
+mismos acordes casi iguales de arriba.
+
 ## Estructura
 
 ```
@@ -642,6 +666,7 @@ nucleo/
   pista.py       modelo de pista: carga, validacion y ritmo
   compases.py    carga de las pistas por compases al modelo de pista
   letra.py       karaoke: lee la letra pegada y la ubica en la pista
+  sincronia.py   con la letra sincronizada, los acordes en su tiempo real
   facil.py       modo facil: acordes sin cejilla completa, solo golpes abajo
   evaluador.py   decide acierto, fallo o nota de mas
   puntaje.py     puntos de un acierto segun la racha
@@ -672,7 +697,7 @@ detector_notas.py  CLI de diagnostico (ataques, afinador, calibrar,
 mostrar_pista.py   CLI que imprime la linea de tiempo de una pista
 tocar.py           el juego
 generar_pista.py   CLI que genera escalas y progresiones
-bajar_letras.py    baja la letra de las canciones para el karaoke
+bajar_letras.py    baja la letra (con acordes y sincronizada) de las canciones
 pista.py           libreria del formato por compases (no se modifica)
 canciones.json     base de acordes con su forma (no se modifica)
 FORMATO.md         como se escribe una pista por compases

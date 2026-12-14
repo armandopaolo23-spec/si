@@ -819,3 +819,26 @@ def test_en_facil_se_juega_la_pista_facil():
     s = sesion([_con_gm()], ajustes=Ajustes(facil=1))
     s.empezar(0.0)
     assert s._evaluador.pista.eventos[0].notas == (50, 58, 62, 67)
+
+
+def test_v_en_el_menu_baja_la_velocidad_y_vuelve_a_cien():
+    s = sesion([_con_gm()])
+    golpe = [e.t for e in s.pista_actual.eventos if e.tipo == "golpe"][1]
+    s.bajar_velocidad()
+    assert s.ajustes.velocidad == 90
+    assert [e.t for e in s.pista_actual.eventos
+            if e.tipo == "golpe"][1] == pytest.approx(golpe / 0.9)
+    for _ in range(4):
+        s.bajar_velocidad()
+    assert s.ajustes.velocidad == 50
+    s.bajar_velocidad()
+    assert s.ajustes.velocidad == 100
+
+
+def test_facil_y_lento_a_la_vez():
+    s = sesion([_con_gm()])
+    s.cambiar_dificultad()
+    s.bajar_velocidad()
+    pista = s.pista_actual
+    assert pista.eventos[0].notas == (50, 58, 62, 67)
+    assert pista.bpm == pytest.approx(54)

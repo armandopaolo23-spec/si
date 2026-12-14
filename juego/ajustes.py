@@ -31,6 +31,8 @@ class Ajustes:
     # 0 normal, 1 facil (nucleo/facil.py). Es un numero como los demas
     # para que el archivo y la pantalla lo traten igual.
     facil: float = 0.0
+    # En porcentaje del tempo de la pista (nucleo/pista.a_velocidad).
+    velocidad: float = 100.0
 
     @property
     def tolerancias(self):
@@ -95,6 +97,11 @@ FILAS = (
          "Facil: Bm y Gm sin cejilla completa y solo los golpes hacia abajo. "
          "Tambien se cambia con F en el menu.",
          paso=1, minimo=0, maximo=1, formato="facil", texto_cero="normal"),
+    Fila("velocidad", "Velocidad",
+         "Que tan rapido va la pista, en porcentaje de su tempo. Las "
+         "canciones sincronizadas van al tempo de la grabacion: bajarla "
+         "para aprender. Tambien se cambia con V en el menu.",
+         paso=5, minimo=40, maximo=100, formato="{:.0f} %"),
 )
 FILA = {fila.campo: fila for fila in FILAS}
 POR_DEFECTO = Ajustes()

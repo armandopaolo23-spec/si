@@ -18,7 +18,8 @@ juego), pistas/ (las escritas por compases, ver FORMATO.md),
 pistas/canciones/ (las canciones de canciones.json) y pistas/generadas/
 (las de generar_pista.py). Si hay un archivo
 pistas/letras/<nombre de la pista>.txt, la pista se juega con karaoke
-(ver nucleo/letra.py).
+(ver nucleo/letra.py), y si ademas esta el .lrc que baja bajar_letras.py,
+con cada acorde en su tiempo real (ver nucleo/sincronia.py).
 
 Los ajustes (espera, tolerancias, puerta de ruido, desfases) se cambian en
 el juego con A y se guardan en ajustes.json. Una opcion de aca vale por
@@ -44,8 +45,8 @@ from dataclasses import replace
 
 from audio.analizador import SR
 from juego.ajustes import ARCHIVO, leer
-from nucleo import letra
-from nucleo.compases import cargar, cargar_canciones
+from nucleo import letra, sincronia
+from nucleo.compases import cargar_canciones
 from nucleo.pista import PistaInvalida
 
 
@@ -65,7 +66,7 @@ def rutas_de_pistas(argumentos):
 
 def cargar_con_letra(ruta, canciones):
     """La pista con su karaoke, si hay letra en pistas/letras/, y su grupo."""
-    pista, perdidas = letra.agregar(cargar(ruta, canciones), ruta)
+    pista, perdidas = sincronia.cargar(ruta, canciones)
     for texto in perdidas:
         print(f"{letra.ruta_de_letra(ruta)}: no encuentro en la pista los "
               f"acordes de \"{texto.strip()}\"", file=sys.stderr)

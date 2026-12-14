@@ -161,8 +161,9 @@ class Renderizador:
         self._texto("Tutor de guitarra", (MENU_X, 30), self.fuente_titulo)
         self._derecha(TEXTO_MODO[sesion.modo], self.ancho - MENU_X, 30,
                       self.fuente_chica, ACENTO)
-        self._derecha(TEXTO_DIFICULTAD[sesion.facil], self.ancho - MENU_X, 52,
-                      self.fuente_chica, ACENTO)
+        self._derecha(f"{TEXTO_DIFICULTAD[sesion.facil]}    velocidad "
+                      f"{sesion.ajustes.velocidad:.0f} %",
+                      self.ancho - MENU_X, 52, self.fuente_chica, ACENTO)
 
         # Pestanas: una por grupo de pistas, con cuantas tiene.
         x = MENU_X
@@ -179,9 +180,9 @@ class Renderizador:
             x = pestana.right + 10
 
         self._lista_del_menu(sesion)
-        self._ficha(sesion.pistas[sesion.seleccion])
-        self._centrado("Flechas: arriba y abajo eligen, a los lados pestana    "
-                       "Enter toca    M modo    F dificultad    A ajustes    "
+        self._ficha(sesion.pista_actual)
+        self._centrado("Flechas eligen y cambian de pestana   Enter toca   "
+                       "M modo   F facil   V velocidad   A ajustes   "
                        "C calibracion",
                        self.ancho // 2, self.alto - 30, self.fuente_chica,
                        TEXTO_TENUE)
@@ -206,9 +207,11 @@ class Renderizador:
             self._texto(_recortar(nombre, self.fuente, ancho - 90),
                         (fila.x + 16, fila.y + 8), self.fuente,
                         TEXTO if elegida else _oscurecer(TEXTO, 0.75))
+            # Lo que dura a la velocidad elegida, igual que en la ficha.
+            duracion = pista.duracion * 100.0 / sesion.ajustes.velocidad
             detalle = "   ".join(p for p in (
-                autor, f"{pista.duracion / 60:.0f} min" if pista.duracion >= 90
-                else f"{pista.duracion:.0f} s") if p)
+                autor, f"{duracion / 60:.0f} min" if duracion >= 90
+                else f"{duracion:.0f} s") if p)
             self._texto(_recortar(detalle, self.fuente_chica, ancho - 90),
                         (fila.x + 16, fila.y + 32), self.fuente_chica,
                         TEXTO_TENUE)
@@ -267,7 +270,7 @@ class Renderizador:
                                    superficie.get_rect(center=chip.center))
                 x_chip = chip.right + 8
             y += 44
-        partes = [f"{pista.bpm:g} bpm", _duracion(pista.duracion)]
+        partes = [f"{pista.bpm:.0f} bpm", _duracion(pista.duracion)]
         if notas:
             partes.insert(0, _plural(notas, "nota"))
         if acordes:

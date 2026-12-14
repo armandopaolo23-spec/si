@@ -10,9 +10,10 @@ import json
 import pytest
 
 from audio.notas import CUERDAS_ESTANDAR, nombre_midi
-from nucleo.pista import (MIDI_MAXIMO, MIDI_MINIMO, EventoAcorde, EventoNota,
-                          Pista, PistaInvalida, advertencias_de_ritmo, cargar,
-                          desde_dict)
+from nucleo.letra import LineaLetra
+from nucleo.pista import (MIDI_MAXIMO, MIDI_MINIMO, EventoAcorde, EventoGolpe,
+                          EventoNota, Pista, PistaInvalida, a_velocidad,
+                          advertencias_de_ritmo, cargar, desde_dict)
 
 
 def pista_minima(**cambios):
@@ -341,3 +342,17 @@ def test_ritmo_avisa_un_primer_acorde_apurado():
         {"t": 0.0, "dur": 3.0, "tipo": "acorde", "nombre": "Em", "notas": EM_RITMO})
     assert any("primer acorde" in a for a in advertencias_de_ritmo(pista, 3.0))
     assert advertencias_de_ritmo(pista, 6.0) == []
+
+
+def test_a_menos_velocidad_todo_se_estira_por_igual():
+    pista = Pista(titulo="t", bpm=100, eventos=(
+        EventoAcorde(t=1.0, dur=2.0, nombre="Em", notas=(40, 47, 52)),
+        EventoGolpe(t=1.5, golpe="U"),
+        EventoNota(t=3.0, dur=0.5, midi=52)),
+        letra=(LineaLetra(texto="hola", marcas=((1.0, 0),), fin=3.0),))
+    lenta = a_velocidad(pista, 0.5)
+    assert lenta.bpm == 50
+    assert [(e.t, e.dur) for e in lenta.eventos] == [
+        (2.0, 4.0), (3.0, 0.0), (6.0, 1.0)]
+    assert lenta.letra[0].marcas == ((2.0, 0),) and lenta.letra[0].fin == 6.0
+    assert a_velocidad(pista, 1) is pista

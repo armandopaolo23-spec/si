@@ -46,6 +46,7 @@ from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
                               SIN_ALTURA, Compensacion, Deteccion,
                               Evaluador, EvaluadorEspera)
 from nucleo.facil import facilitar
+from nucleo.pista import a_velocidad
 from nucleo.puntaje import puntos_por_acierto
 
 MENU = "menu"
@@ -78,6 +79,10 @@ ACIERTOS_MINIMOS_PARA_SUGERIR = 5
 FRACCION_PERFECTO = 0.25
 FRACCION_BIEN = 0.5
 CENTS_PERFECTO = 12.0
+# V en el menu baja la velocidad de a 10 % hasta 50 % y despues vuelve a
+# 100 %. En los ajustes se elige de a 5 y hasta 40 %.
+VELOCIDAD_PASO_MENU = 10
+VELOCIDAD_MINIMA_MENU = 50
 
 
 @dataclass(frozen=True)
@@ -139,7 +144,7 @@ class Sesion:
         acordes.update((evento.nombre, evento.notas) for pista in self.pistas
                        for evento in pista.eventos if evento.tipo == "acorde")
         self.escucha = Escucha(acordes)
-        self._faciles = {}
+        self._preparadas = {}
         self._ultima_de = {}     # pestana -> ultima pista elegida en ella
         self.t_pista = 0.0
         self.puntaje = 0
@@ -189,14 +194,16 @@ class Sesion:
 
     @property
     def pista_actual(self):
-        pista = self.pistas[self.seleccion]
-        if not self.facil:
-            return pista
-        # Se calcula una vez por pista: pista_actual se pide varias veces
-        # por cuadro.
-        if self.seleccion not in self._faciles:
-            self._faciles[self.seleccion] = facilitar(pista)
-        return self._faciles[self.seleccion]
+        """La pista elegida con la dificultad y la velocidad de los ajustes."""
+        clave = (self.seleccion, self.facil, self.ajustes.velocidad)
+        # Se calcula una vez: pista_actual se pide varias veces por cuadro.
+        if clave not in self._preparadas:
+            pista = self.pistas[self.seleccion]
+            if self.facil:
+                pista = facilitar(pista)
+            self._preparadas[clave] = a_velocidad(
+                pista, self.ajustes.velocidad / 100.0)
+        return self._preparadas[clave]
 
     @property
     def grupos(self):
@@ -239,6 +246,14 @@ class Sesion:
         """Alterna entre normal y facil. Solo desde el menu."""
         if self.estado == MENU:
             self.ajustes = con_valor(self.ajustes, "facil", 1 - self.facil)
+
+    def bajar_velocidad(self):
+        """De 100 % baja de a 10 hasta 50 % y vuelve a 100. Solo en el menu."""
+        if self.estado == MENU:
+            velocidad = self.ajustes.velocidad - VELOCIDAD_PASO_MENU
+            if velocidad < VELOCIDAD_MINIMA_MENU - 1e-9:
+                velocidad = 100
+            self.ajustes = con_valor(self.ajustes, "velocidad", velocidad)
 
     def abrir_ajustes(self):
         if self.estado == MENU:

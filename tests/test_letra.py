@@ -139,3 +139,17 @@ def test_de_la_pagina_sale_el_texto_con_los_acordes_en_su_columna():
               + html.escape(json.dumps(datos)) + '"></div>')
     assert extraer(pagina) == "[Verso]\nG    D\nuna linea"
     assert extraer("<html>otra cosa</html>") is None
+
+
+def test_bajar_letras_elige_la_version_que_mas_se_parece():
+    from bajar_letras import consulta, elegir
+    hoja = "G\nLa luna se fue temprano\nD\ny el gato se quedo dormido\n"
+    candidatos = [
+        {"syncedLyrics": "[00:01.00]Otra cancion\n"},
+        {"syncedLyrics": None},
+        {"syncedLyrics": "[00:01.00]La luna se fue temprano\n"
+                         "[00:04.00]y el gato se quedo dormido\n"}]
+    lrc, parecido = elegir(candidatos, hoja)
+    assert lrc == candidatos[2]["syncedLyrics"] and parecido == 1.0
+    # Sin cancion_id busca por el titulo de la pista.
+    assert consulta({"titulo": "Algo (Nadie)"}, []).split() == ["Algo", "Nadie"]
