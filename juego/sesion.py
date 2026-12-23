@@ -30,12 +30,20 @@ pasan sin frenar y se juzgan por el tiempo. Por eso, al acertar el acorde,
 la pista sigue desde el instante del golpe que lo resolvio y no desde que
 llego la deteccion, unos 200 ms despues: si no, todos los golpes que vienen
 detras quedarian adelantados respecto de quien los toca a ritmo.
+
+La pausa
+--------
+P detiene todo, en los dos modos. Al seguir hay una cuenta regresiva, para
+volver a poner las manos en la guitarra. Lo que dura se descuenta del reloj
+de audio antes que nada, asi que el resto de la clase no se entera: ni la
+espera corre ni las ventanas de tolerancia se vencen.
 """
 
 from dataclasses import dataclass
 
 from audio.notas import hz_a_nota
 from juego.ajustes import FILAS, Ajustes, cambiar, con_valor
+from juego import marcas as formato_marcas
 from juego.escucha import Escucha
 from juego.geometria import (MARGEN_SALIDA_S, VENTANA_VISTA_S,
                              asignacion_de_acorde, carril_de_nota,
@@ -48,6 +56,7 @@ from nucleo.evaluador import (ACIERTO, ACORDE_INCOMPLETO, AFINACION, EXTRA,
 from nucleo.facil import facilitar
 from nucleo.pista import a_velocidad
 from nucleo.puntaje import puntos_por_acierto
+from nucleo.repaso import lo_que_mas_costo, recortar, tramo_dificil
 
 MENU = "menu"
 AJUSTES = "ajustes"
@@ -62,6 +71,11 @@ MODOS = (ESPERA, RITMO)
 PENDIENTE = "pendiente"
 ACERTADA = "acertada"
 FALLADA = "fallada"
+
+REGRESO_PAUSA_S = 3.0        # cuenta regresiva al salir de la pausa
+# En el modo espera, desde cuando un acorde cuenta como que costo: menos que
+# esto es la reaccion normal de quien toca.
+ESPERA_QUE_CUESTA_S = 0.5
 
 DURACION_AVISO_S = 0.7      # cuanto queda en pantalla una devolucion
 
@@ -124,7 +138,7 @@ class Aviso:
 
 class Sesion:
     def __init__(self, pistas, ajustes=None, ventana_vista_s=VENTANA_VISTA_S,
-                 modo=RITMO):
+                 modo=RITMO, marcas=None):
         if not pistas:
             raise ValueError("la sesion necesita al menos una pista")
         if modo not in MODOS:
@@ -145,6 +159,11 @@ class Sesion:
                        for evento in pista.eventos if evento.tipo == "acorde")
         self.escucha = Escucha(acordes)
         self._preparadas = {}
+        self._tramo = None       # (primero, ultimo) si se repasa una parte
+        # Ver juego/marcas.py. Se reemplaza entero al mejorar una: asi la
+        # aplicacion se da cuenta de que hay que guardarlo.
+        self.marcas = marcas or {}
+        self.nueva_marca = False
         self._ultima_de = {}     # pestana -> ultima pista elegida en ella
         self.t_pista = 0.0
         self.puntaje = 0
@@ -162,6 +181,12 @@ class Sesion:
         self._pausa_previa = 0.0
         self._detenida_desde = None
         self.esperado_s = 0.0
+        # Por cada evento que costo, cuanto (ver nucleo/repaso.py), y los
+        # segundos que la pista estuvo detenida en total.
+        self._costos = {}
+        self._tramo_dificil = None
+        self.espera_total_s = 0.0
+        self._reiniciar_pausa()
 
     # -------------------------------------------------------------- ajustes
 
@@ -195,14 +220,17 @@ class Sesion:
     @property
     def pista_actual(self):
         """La pista elegida con la dificultad y la velocidad de los ajustes."""
-        clave = (self.seleccion, self.facil, self.ajustes.velocidad)
+        clave = (self.seleccion, self.facil, self.ajustes.velocidad,
+                 self._tramo)
         # Se calcula una vez: pista_actual se pide varias veces por cuadro.
         if clave not in self._preparadas:
             pista = self.pistas[self.seleccion]
             if self.facil:
                 pista = facilitar(pista)
-            self._preparadas[clave] = a_velocidad(
-                pista, self.ajustes.velocidad / 100.0)
+            pista = a_velocidad(pista, self.ajustes.velocidad / 100.0)
+            if self._tramo:
+                pista = recortar(pista, *self._tramo)
+            self._preparadas[clave] = pista
         return self._preparadas[clave]
 
     @property
@@ -302,6 +330,11 @@ class Sesion:
         self._detenida_desde = None
         self.esperado_s = 0.0
         self.desfase_aplicado = False
+        self.nueva_marca = False
+        self._costos = {}
+        self._tramo_dificil = None
+        self.espera_total_s = 0.0
+        self._reiniciar_pausa()
         # La sugerencia de desfase se calcula contra la compensacion con que
         # se toco, aunque despues se cambie en los ajustes.
         self._compensacion = Compensacion(nota_s=self.desfase_s,
@@ -331,17 +364,21 @@ class Sesion:
         if self.estado != JUGANDO:
             return ()
 
-        self.t_pista = self._reloj(t_audio)
+        t_juego = self._sin_pausas(t_audio)
+        self.t_pista = self._reloj(t_juego)
         detecciones, sono_en = [], {}
         for ataque in ataques:
-            t = self._en_reloj_de_pista(ataque.t)
+            t_ataque = self._ataque_sin_pausas(ataque.t)
+            if t_ataque is None:
+                continue
+            t = self._en_reloj_de_pista(t_ataque)
             # Lo que suena durante la entrada, antes de la primera nota, no
             # se evalua: seria afinar o acomodarse, no tocar la pista.
             if t >= -self.tolerancias.temporal_s:
                 deteccion = Deteccion(t=t, f0=ataque.f0,
                                       energias=ataque.energias)
                 detecciones.append(deteccion)
-                sono_en[id(deteccion)] = ataque.t
+                sono_en[id(deteccion)] = t_ataque
 
         detenida = self._detenida_desde is not None
         if self.modo == ESPERA:
@@ -351,20 +388,152 @@ class Sesion:
             resultados = self._evaluador.avanzar(self.t_pista, detecciones)
         for resultado in resultados:
             if detenida and resultado.tipo == ACIERTO:
-                self._seguir_desde(sono_en[id(resultado.deteccion)])
+                sono = sono_en[id(resultado.deteccion)]
+                self._anotar_espera(resultado.indice,
+                                    max(sono - self._detenida_desde, 0.0))
+                self._seguir_desde(sono)
+            elif resultado.tipo == FALLO:
+                if self.modo == ESPERA:
+                    self._anotar_espera(resultado.indice, self.esperado_s)
+                else:
+                    self._costos[resultado.indice] = 1
             self._registrar(resultado)
         self._podar_avisos()
 
         if self._evaluador.terminado and self.t_pista > self.pista_actual.duracion:
             self.estado = RESULTADOS
+            if not self.repasando:
+                self._tramo_dificil = tramo_dificil(self.pista_actual,
+                                                    self._costos)
+                self._anotar_marca()
         return resultados
+
+    # ----------------------------------------------------------------- pausa
+
+    @property
+    def pausada(self):
+        return self._pausada_desde is not None
+
+    def pausar(self, t_audio):
+        """Detiene la pista, o la reanuda con una cuenta regresiva.
+
+        Apretar de nuevo durante la cuenta vuelve a la pausa.
+        """
+        if self.estado != JUGANDO:
+            return
+        if not self.pausada:
+            self._pausada_desde = t_audio
+        elif self._reanuda_en is None:
+            self._reanuda_en = t_audio + REGRESO_PAUSA_S
+            self.regreso_s = REGRESO_PAUSA_S
+        else:
+            self._reanuda_en = self.regreso_s = None
+
+    def _reiniciar_pausa(self):
+        # Todo en segundos de audio: desde cuando esta en pausa, cuando
+        # termina la cuenta regresiva, cuanto suman las pausas ya terminadas
+        # y cuando termino la ultima. regreso_s es lo que falta de la cuenta.
+        self._pausada_desde = None
+        self._reanuda_en = None
+        self._en_pausas = 0.0
+        self._fin_pausa = None
+        self.regreso_s = None
+
+    def _sin_pausas(self, t_audio):
+        """El reloj de audio sin lo que duraron las pausas."""
+        if self._reanuda_en is not None:
+            self.regreso_s = self._reanuda_en - t_audio
+            if self.regreso_s <= 0:
+                self._en_pausas += self._reanuda_en - self._pausada_desde
+                self._fin_pausa = self._reanuda_en
+                self._pausada_desde = self._reanuda_en = self.regreso_s = None
+        if self.pausada:
+            t_audio = self._pausada_desde
+        return t_audio - self._en_pausas
+
+    def _ataque_sin_pausas(self, t_ataque):
+        """Lo mismo para un ataque, o None si sono durante una pausa.
+
+        Lo que sono justo antes de pausar llega con la pausa ya puesta y se
+        evalua igual: el reloj esta quieto, pero su instante es de antes.
+        """
+        if self.pausada:
+            if t_ataque >= self._pausada_desde:
+                return None
+        elif self._fin_pausa is not None and t_ataque < self._fin_pausa:
+            return None
+        return t_ataque - self._en_pausas
+
+    # ---------------------------------------------------------------- repaso
+
+    def _anotar_espera(self, indice, segundos):
+        self.espera_total_s += segundos
+        if segundos >= ESPERA_QUE_CUESTA_S:
+            self._costos[indice] = segundos
+
+    @property
+    def repasando(self):
+        """Si lo que se toca es el tramo dificil y no la pista entera."""
+        return self._tramo is not None
+
+    @property
+    def lo_que_mas_costo(self):
+        return lo_que_mas_costo(self.pista_actual, self._costos)
+
+    @property
+    def tramo_para_repasar(self):
+        """El tramo mas dificil de lo que se acaba de tocar, o None."""
+        return self._tramo_dificil if self.estado == RESULTADOS else None
+
+    def repasar(self, t_audio):
+        """Desde los resultados, toca solo la parte que mas costo."""
+        tramo = self.tramo_para_repasar
+        if tramo is not None:
+            self._tramo = tramo
+            self.empezar(t_audio)
+
+    # ---------------------------------------------------------------- marcas
+
+    @property
+    def _clave_marca(self):
+        return formato_marcas.clave(self.modo, self.facil,
+                                    self.ajustes.velocidad)
+
+    @property
+    def marca(self):
+        """La mejor marca de esta pista tocada asi, o None."""
+        titulo = self.pistas[self.seleccion].titulo
+        return self.marcas.get(titulo, {}).get(self._clave_marca)
+
+    def _anotar_marca(self):
+        resumen = self.resumen
+        if not resumen.aciertos:
+            return
+        if self.modo == ESPERA:
+            valor = round(self.espera_total_s, 1)
+            mejora = self.marca is None or valor < self.marca
+        else:
+            valor = round(100.0 * resumen.aciertos / resumen.total, 1)
+            mejora = self.marca is None or valor > self.marca
+        if mejora:
+            titulo = self.pistas[self.seleccion].titulo
+            de_pista = {**self.marcas.get(titulo, {}), self._clave_marca: valor}
+            self.marcas = {**self.marcas, titulo: de_pista}
+            self.nueva_marca = True
+
+    # --------------------------------------------------------------- relojes
 
     def _reloj(self, t_audio):
         """Reloj de pista. En el modo espera se queda quieto en el evento."""
         t = t_audio - self._t_inicio - self._pausa
         limite = (self._evaluador.t_detencion if self.modo == ESPERA
                   else None)
-        if limite is None or t <= limite:
+        # Un cuadro sin audio nuevo trae el mismo t_audio y da t == limite:
+        # si el evento sigue pendiente, la pista sigue detenida. Sin esto, la
+        # espera volvia a contar desde cero.
+        sigue_detenida = (self._detenida_desde is not None
+                          and limite == self.t_pista)
+        if limite is None or (t <= limite and not sigue_detenida):
             self._detenida_desde = None
             self.esperado_s = 0.0
             return t
@@ -401,6 +570,7 @@ class Sesion:
 
     def al_menu(self):
         self.estado = MENU
+        self._tramo = None
 
     def aplicar_desfase(self):
         """Pone en los ajustes el desfase que sugieren los resultados.

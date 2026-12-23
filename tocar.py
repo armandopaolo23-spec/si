@@ -33,8 +33,10 @@ Controles:
                  Esc o Enter vuelven al menu
     calibracion  S mide el ruido de la sala, Enter usa la puerta sugerida,
                  Esc vuelve al menu
-    jugando      Esc para volver al menu
-    resultados   Enter para el menu, R para repetir
+    jugando      P o espacio para pausar y seguir, Esc para volver al menu;
+                 en pausa, R empieza de nuevo
+    resultados   Enter para el menu, R para repetir, T para repasar la
+                 parte que mas costo
 """
 
 import argparse
@@ -44,6 +46,7 @@ import sys
 from dataclasses import replace
 
 from audio.analizador import SR
+from juego import marcas as formato_marcas
 from juego.ajustes import ARCHIVO, leer
 from nucleo import letra, sincronia
 from nucleo.compases import cargar_canciones
@@ -162,6 +165,9 @@ def main():
     for aviso in avisos:
         print(aviso, file=sys.stderr)
     ajustes = ajustes_de(args, guardados)
+    marcas, avisos = formato_marcas.leer()
+    for aviso in avisos:
+        print(aviso, file=sys.stderr)
 
     # Se importa aca y no arriba para que --help funcione sin pygame puesto.
     try:
@@ -174,7 +180,7 @@ def main():
             pistas, ajustes, ruta_ajustes=args.ajustes,
             dispositivo=args.dispositivo, sr=args.sr,
             ventana_vista_s=args.vista, etiquetas=args.etiquetas,
-            modo=args.modo)
+            modo=args.modo, marcas=marcas)
     except RuntimeError as error:
         print(error, file=sys.stderr)
         sys.exit(1)

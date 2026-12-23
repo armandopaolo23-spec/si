@@ -24,10 +24,11 @@ import pygame
 
 from audio.analizador import SR, Analizador
 from audio.captura import BLOQUE, Captura
+from juego import marcas as formato_marcas
 from juego.ajustes import ARCHIVO, guardar
 from juego.render import ALTO, ANCHO, ETIQUETA_DIGITACION, Renderizador
-from juego.sesion import (AJUSTES, CALIBRACION, ESPERA, MENU, RESULTADOS,
-                          Sesion)
+from juego.sesion import (AJUSTES, CALIBRACION, ESPERA, JUGANDO, MENU,
+                          RESULTADOS, Sesion)
 
 FPS = 60
 ESPERA_AVISO_AUDIO_S = 1.0     # sin audio nuevo por mas de esto, se avisa
@@ -79,25 +80,35 @@ def _manejar_teclado(evento, sesion, analizador):
             sesion.medir_ruido()
         elif evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             sesion.aplicar_puerta()
+    elif sesion.estado == JUGANDO:
+        if evento.key in (pygame.K_p, pygame.K_SPACE):
+            sesion.pausar(analizador.t_actual)
+        elif evento.key == pygame.K_r and sesion.pausada:
+            sesion.reintentar(analizador.t_actual)
     elif sesion.estado == RESULTADOS:
         if evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             sesion.al_menu()
         elif evento.key == pygame.K_r:
             sesion.reintentar(analizador.t_actual)
+        elif evento.key == pygame.K_t:
+            sesion.repasar(analizador.t_actual)
         elif evento.key == pygame.K_d:
             sesion.aplicar_desfase()
     return True
 
 
 def ejecutar(pistas, ajustes, ruta_ajustes=ARCHIVO, dispositivo=None, sr=SR,
-             ventana_vista_s=None, etiquetas=ETIQUETA_DIGITACION, modo=ESPERA):
+             ventana_vista_s=None, etiquetas=ETIQUETA_DIGITACION, modo=ESPERA,
+             marcas=None, ruta_marcas=formato_marcas.ARCHIVO):
     analizador = Analizador(sr=sr, umbral_ruido=ajustes.umbral_ruido)
 
     argumentos = {}
     if ventana_vista_s is not None:
         argumentos["ventana_vista_s"] = ventana_vista_s
-    sesion = Sesion(pistas, ajustes=ajustes, modo=modo, **argumentos)
+    sesion = Sesion(pistas, ajustes=ajustes, modo=modo, marcas=marcas,
+                    **argumentos)
     guardados = sesion.ajustes
+    marcas_guardadas = sesion.marcas
 
     pygame.init()
     pantalla = pygame.display.set_mode((ANCHO, ALTO))
@@ -126,7 +137,11 @@ def ejecutar(pistas, ajustes, ruta_ajustes=ARCHIVO, dispositivo=None, sr=SR,
                 if sesion.ajustes != guardados:
                     guardados = sesion.ajustes
                     analizador.umbral_ruido = guardados.umbral_ruido
-                    _guardar(guardados, ruta_ajustes)
+                    _guardar(guardar, guardados, ruta_ajustes)
+                if sesion.marcas is not marcas_guardadas:
+                    marcas_guardadas = sesion.marcas
+                    _guardar(formato_marcas.guardar, marcas_guardadas,
+                             ruta_marcas)
 
                 if analizador.t_actual > t_audio_previo:
                     t_audio_previo = analizador.t_actual
@@ -145,10 +160,9 @@ def ejecutar(pistas, ajustes, ruta_ajustes=ARCHIVO, dispositivo=None, sr=SR,
     return analizador, sesion
 
 
-def _guardar(ajustes, ruta):
-    """Guarda los ajustes; si no se puede, avisa y el juego sigue igual."""
+def _guardar(guardar_en, datos, ruta):
+    """Guarda ajustes o marcas; si no se puede, avisa y el juego sigue."""
     try:
-        guardar(ajustes, ruta)
+        guardar_en(datos, ruta)
     except OSError as error:
-        print(f"No se pudieron guardar los ajustes en {ruta}: {error}",
-              file=sys.stderr)
+        print(f"No se pudo guardar {ruta}: {error}", file=sys.stderr)
