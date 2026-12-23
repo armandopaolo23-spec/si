@@ -1,0 +1,15 @@
+{
+  "cancion_id": 60,
+  "titulo": "Yo no sé qué me han hecho tus ojos",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["Em"], ["Dm"], ["E7"], ["Am"], ["D7"], ["G"], ["C"], ["B7"],
+        ["Em"], ["Em"], ["B7"], ["Am"], ["Em"], ["Dm"], ["C7"], ["Am"],
+        ["B7"], ["Em"], ["B7"], ["Em"], ["B7"], ["Am"], ["E"], ["Am"],
+        ["D7"], ["G"], ["Em"], ["B7"], ["Em"], ["B7"], ["Em"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

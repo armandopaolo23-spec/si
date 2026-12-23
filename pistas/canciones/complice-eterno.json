@@ -1,0 +1,14 @@
+{
+  "titulo": "Cómplice eterno (Glup!)",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Verso", "compases": [["D"], ["A"], ["Bm"], ["Em"], ["D"], ["A"], ["Bm"], ["Em"]]},
+    {"nombre": "Puente", "compases": [["G"], ["Gm"], ["D"], ["Bm"], ["Em"], ["A"]]},
+    {"nombre": "Solo", "repetir": 2, "compases": [["G"], ["Gm"], ["D"], ["Bm"], ["Em"], ["A"]]},
+    {"nombre": "Final", "compases": [["D"], ["Bm"], ["Em"], ["Gm"], ["D"]]}
+  ],
+  "orden": ["Verso", "Puente", "Verso", "Puente", "Puente", "Puente",
+            "Solo", "Puente", "Puente", "Puente", "Final"],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

@@ -1,0 +1,17 @@
+{
+  "cancion_id": 11,
+  "titulo": "As the World Caves In",
+  "bpm": 64,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["Bb"], ["Eb"], ["Bb"], ["Eb6"], ["Bb"], ["Eb"], ["Bb"], ["Eb6"],
+        ["Cm"], ["D7"], ["Ebmaj7"], ["Ebmmaj13"], ["Bb"], ["D7"], ["Ebmaj7"], ["Ebm"],
+        ["Bb"], ["D7"], ["Eb"], ["Ebmmaj13"], ["Bb"], ["Eb"], ["Bb"], ["Eb6"],
+        ["Bb"], ["Eb"], ["Bb"], ["Eb6"], ["Cm"], ["D7"], ["Ebmaj7"], ["Ebmmaj13"],
+        ["Bb"], ["D7"], ["Ebmaj7"], ["Ebmmaj13"], ["Bb"], ["D7"], ["Ebmaj7"], ["Ebmmaj13"],
+        ["Bb"], ["D7"], ["Ebmaj7"], ["Ebmmaj13"], ["Ebm7"], ["Bb"]
+    ]}
+  ],
+  "rasgueo": 0
+}

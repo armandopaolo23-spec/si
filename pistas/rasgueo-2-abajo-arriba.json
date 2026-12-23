@@ -1,0 +1,11 @@
+{
+  "titulo": "Rasgueo 2: abajo y arriba",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "C y G", "repetir": 2, "compases": [["C"], ["C"], ["G"], ["G"]]},
+    {"nombre": "Final", "compases": [["C"]]}
+  ],
+  "orden": ["C y G", "Final"],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "U"]}
+}

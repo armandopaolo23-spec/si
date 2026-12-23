@@ -1,0 +1,16 @@
+{
+  "cancion_id": 27,
+  "titulo": "Ebrio de amor, de Efecto Elegante",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["Am"], ["D7"], ["G"], ["Am"], ["G"], ["Am"], ["D7"], ["Bm"],
+        ["Em"], ["Am"], ["D7"], ["G"], ["Am"], ["D7"], ["G"], ["Am"],
+        ["D7"], ["G"], ["Am"], ["D7"], ["Bm"], ["Em"], ["Am"], ["D7"],
+        ["G"], ["Am"], ["D7"], ["G"], ["Am"], ["D7"], ["G"], ["Am"],
+        ["D7"], ["Bm"], ["Em"], ["Am"], ["G"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

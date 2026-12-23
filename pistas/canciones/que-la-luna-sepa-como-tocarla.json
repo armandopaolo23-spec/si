@@ -1,0 +1,19 @@
+{
+  "cancion_id": 54,
+  "titulo": "Que la luna sepa: cómo tocarla",
+  "bpm": 70,
+  "compas": 3,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["C"], ["Am"], ["Dm"], ["F"], ["G"], ["G13"], ["G7"], ["G7"],
+        ["Cmaj7"], ["Cmaj7"], ["Cmaj7"], ["Cmaj7"], ["Am7"], ["Am7"], ["Am7"], ["Am7"],
+        ["Dm7"], ["Dm7"], ["Dm7"], ["Dm7"], ["G"], ["G"], ["G13"], ["G7"],
+        ["Cmaj7"], ["Fmaj7"], ["Cmaj7"], ["Fmaj7"], ["Fmaj7"], ["Cmaj7"], ["Cmaj7"], ["Cmaj7"],
+        ["Fmaj7"], ["Fmaj7"], ["Cmaj7"], ["Cmaj7"], ["Am7"], ["Am7"], ["Dm7"], ["Dm7"],
+        ["Dm7"], ["Dm7"], ["G"], ["G"], ["G13"], ["G7"], ["Cmaj7"], ["Fmaj7"],
+        ["Cmaj7"], ["Fmaj7"], ["Fmaj7"], ["Cmaj7"], ["Cmaj7"], ["Cmaj7"], ["Fmaj7"], ["Fmaj7"],
+        ["Cmaj7"], ["Cmaj7"], ["Fmaj7"], ["Fmaj7"]
+    ]}
+  ],
+  "rasgueo": 0
+}

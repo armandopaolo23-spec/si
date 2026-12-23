@@ -1,0 +1,18 @@
+{
+  "cancion_id": 44,
+  "titulo": "Melancolía, de Mon Laferte",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["D"], ["G"], ["A"], ["D"], ["Bm"], ["G"], ["A"], ["D"],
+        ["Bm"], ["G"], ["A"], ["G"], ["Gm"], ["D"], ["Bm"], ["G"],
+        ["Gm"], ["D"], ["Bm"], ["G"], ["Gm"], ["D"], ["D"], ["Bm"],
+        ["G"], ["A"], ["G"], ["Gm"], ["D"], ["Bm"], ["G"], ["Gm"],
+        ["D"], ["Bm"], ["G"], ["Gm"], ["D"], ["Bm"], ["G"], ["Gm"],
+        ["D"], ["Bm"], ["G"], ["Gm"], ["D"], ["Bm"], ["G"], ["Gm"],
+        ["D"], ["Bm"], ["G"], ["Gm"], ["D"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

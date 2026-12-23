@@ -1,0 +1,24 @@
+{
+  "cancion_id": 45,
+  "titulo": "Mr. Blue Sky",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["F"], ["Em7"], ["A"], ["Dm"], ["G"], ["Em"], ["A"], ["Bb"],
+        ["Bb/C"], ["F"], ["Bb/C"], ["F"], ["Em7"], ["A"], ["Dm"], ["G"],
+        ["Em"], ["A"], ["Bb"], ["C"], ["F"], ["Bb/C"], ["Dm"], ["Dm/C"],
+        ["Bbmaj7"], ["Am"], ["Gm"], ["F"], ["Eb"], ["Bb"], ["Dm"], ["Dm/C"],
+        ["Bbmaj7"], ["Am"], ["Gm"], ["F"], ["Eb"], ["Bb"], ["Bb/C"], ["F"],
+        ["Em7"], ["A"], ["Dm"], ["G"], ["Em"], ["A"], ["Bb"], ["Bb/C"],
+        ["F"], ["Bb/C"], ["F"], ["Em7"], ["A"], ["Dm"], ["G"], ["Em"],
+        ["A"], ["Bb"], ["Bb/C"], ["F"], ["Bb/C"], ["Dm"], ["Dm/C"], ["Bbmaj7"],
+        ["Am"], ["Gm"], ["F"], ["Eb"], ["Bb"], ["Dm"], ["Dm/C"], ["Bbmaj7"],
+        ["Am"], ["Gm"], ["F"], ["Eb"], ["Bb"], ["Bb/C"], ["F"], ["Em7"],
+        ["A"], ["Dm"], ["G"], ["Em"], ["A"], ["Bb"], ["Dm"], ["Dm/C"],
+        ["Bbmaj7"], ["Am"], ["Gm"], ["F"], ["Eb"], ["Bb"], ["Dm"], ["Dm/C"],
+        ["Bbmaj7"], ["Am"], ["Gm"], ["F"], ["Eb"], ["Bb"], ["Bb/C"], ["F"]
+    ]}
+  ],
+  "rasgueo": 0
+}

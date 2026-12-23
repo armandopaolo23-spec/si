@@ -8,11 +8,14 @@ import glob
 
 import pytest
 
-from nucleo.evaluador import ACIERTO, Evaluador, Tolerancias
-from nucleo.pista import cargar
+from nucleo.compases import cargar
+from nucleo.evaluador import ACIERTO, GOLPE_A_TIEMPO, Evaluador, Tolerancias
 from nucleo.simulacion import PERFILES, generar_detecciones, reproducir
 
-PISTAS = sorted(glob.glob("pistas/*.json"))
+# Las dos clases de pista que se entregan: los ejercicios escritos evento por
+# evento y las pistas por compases de FORMATO.md.
+PISTAS = (sorted(glob.glob("pistas/ejercicios/*.json"))
+          + sorted(glob.glob("pistas/*.json")))
 
 
 def jugar(ruta, perfil, tolerancias=None, semilla=1):
@@ -33,12 +36,20 @@ def test_una_pasada_perfecta_acierta_todo(ruta):
     """
     pista, evaluador, resultados = jugar(ruta, "perfecto")
     resumen = evaluador.resumen
-    assert resumen.aciertos == resumen.total == len(pista.eventos)
+    assert resumen.aciertos == resumen.total
+    assert resumen.total + resumen.golpes_total == len(pista.eventos)
+    assert resumen.golpes_a_tiempo == resumen.golpes_total
     assert resumen.fallos == 0
     assert resumen.extras == 0
     assert resumen.racha_maxima == resumen.total
     assert evaluador.terminado
-    assert all(r.tipo == ACIERTO for r in resultados)
+    assert all(r.tipo in (ACIERTO, GOLPE_A_TIEMPO) for r in resultados)
+
+
+def test_el_ejercicio_trae_golpes_de_rasgueo():
+    """Sin esto la prueba de arriba no diria nada de los golpes."""
+    assert jugar("pistas/ejercicio-em-am-b7.json",
+                 "perfecto")[1].resumen.golpes_total == 65
 
 
 @pytest.mark.parametrize("ruta", PISTAS)
@@ -47,6 +58,7 @@ def test_tocar_tarde_de_forma_sistematica_igual_acierta(ruta):
     _, evaluador, _ = jugar(ruta, "tarde")
     resumen = evaluador.resumen
     assert resumen.aciertos == resumen.total
+    assert resumen.golpes_a_tiempo == resumen.golpes_total
     assert resumen.error_temporal_medio_s == pytest.approx(0.080, abs=0.001)
 
 
@@ -99,7 +111,8 @@ def test_todo_evento_queda_resuelto(ruta):
     for perfil in PERFILES:
         pista, evaluador, _ = jugar(ruta, perfil)
         resumen = evaluador.resumen
-        assert resumen.aciertos + resumen.fallos == len(pista.eventos)
+        assert resumen.aciertos + resumen.fallos == resumen.total
+        assert resumen.total + resumen.golpes_total == len(pista.eventos)
         assert evaluador.eventos_pendientes() == ()
 
 

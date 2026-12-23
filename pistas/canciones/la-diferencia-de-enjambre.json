@@ -1,0 +1,15 @@
+{
+  "cancion_id": 38,
+  "titulo": "La Diferencia, de Enjambre",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["A"], ["Bm"], ["E"], ["E7"], ["C#m7"], ["Dm7/A"], ["E"], ["A"],
+        ["F#m7"], ["Bm"], ["E"], ["A"], ["F#m7"], ["Bm"], ["E"], ["A"],
+        ["Bm"], ["E"], ["E7"], ["C#m7"], ["Dm7/A"], ["E"], ["A"], ["F#m7"],
+        ["Bm"], ["E"], ["A"], ["F#m7"], ["Bm"], ["E"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

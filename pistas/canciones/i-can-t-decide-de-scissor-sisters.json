@@ -1,0 +1,22 @@
+{
+  "cancion_id": 34,
+  "titulo": "I Can't Decide, de Scissor Sisters",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["C"], ["Fm"], ["Fm"], ["C"], ["Fm"], ["Fm"], ["Gm"], ["Ab"],
+        ["Gm"], ["Ab"], ["Eb"], ["G"], ["Ab"], ["F"], ["Cm"], ["Eb"],
+        ["G"], ["Ab"], ["Eb"], ["F"], ["Ab"], ["Bb"], ["Eb"], ["D"],
+        ["Db"], ["C"], ["C"], ["Fm"], ["Fm"], ["C"], ["Fm"], ["Fm"],
+        ["Gm"], ["Ab"], ["Gm"], ["Ab"], ["Eb"], ["G"], ["Ab"], ["F"],
+        ["Cm"], ["Eb"], ["G"], ["Ab"], ["Eb"], ["F"], ["Ab"], ["Bb"],
+        ["Eb"], ["D"], ["Db"], ["C"], ["Fm"], ["Bb"], ["Eb"], ["G"],
+        ["Cm"], ["Abm"], ["Bb"], ["Eb"], ["G"], ["Ab"], ["F"], ["Cm"],
+        ["Eb"], ["G"], ["Ab"], ["Eb"], ["F"], ["Ab"], ["Bb"], ["Eb"],
+        ["Eb"], ["G"], ["Ab"], ["F"], ["Cm"], ["Eb"], ["G"], ["Ab"],
+        ["Eb"], ["F"], ["Ab"], ["Bb"], ["Eb"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}

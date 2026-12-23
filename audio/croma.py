@@ -5,18 +5,28 @@ periodicidad y un acorde no es periodico: con una rasgueada sintetizada su
 confianza se queda en 0.54-0.67, por debajo del minimo, y el ataque se
 descarta. Hace falta mirar el espectro.
 
-Lo que se mide aqui es deliberadamente crudo: la energia maxima en una banda
-de medio semitono alrededor de cada nota de la guitarra. De ese vector salen
-despues las dos lecturas que hace nucleo/acordes.py -que notas suenan y a que
-acorde se parece el conjunto- sin repetir el analisis espectral.
+Lo que se mide aqui es la energia de cada nota de la guitarra, y de ese
+vector salen despues las dos lecturas que hace nucleo/acordes.py -que notas
+suenan y a que acorde se parece el conjunto- sin repetir el analisis
+espectral.
 
-Por que la ventana es tan larga
--------------------------------
-Son 8192 muestras, 186 ms. Medido contra rasgueos sintetizados, con 4096 el
-reconocimiento cae de 55/56 a 25/56: a esa resolucion el lobulo de la ventana
-no separa dos semitonos vecinos en el registro grave, y un La mayor pasa por
-La menor porque difieren en un solo semitono. No es un parametro a gusto,
-es el ancho que hace falta para distinguirlos.
+Por que por picos
+-----------------
+A cada semitono le toca el pico del espectro que cae en el, con su
+frecuencia afinada por interpolacion, y no el maximo de su banda. Con el
+maximo de la banda, una nota fuerte se derramaba en la banda de al lado: en
+la guitarra real, el La3 de un Am le daba al Sol#3 la mitad de su energia y
+el Am pasaba por E, y el Do3 y el Do4 de un C se la daban a Si2 y Si3 y el C
+pasaba por Em. Un semitono sin pico se queda con el minimo de su banda, que
+es lo que hay de fondo ahi. Con rasgueos sinteticos de las 61 canciones de
+canciones.json acepta el 96.9% de los acordes correctos (antes 94.5%) con
+la misma tasa de equivocados.
+
+Lo que no sirvio: ignorar las resonancias de la caja. La de la guitarra
+medida suena en 115.5 y 216 Hz, a menos de un semitono de La2 y La3, y en
+186 ms su lobulo cubre la banda vecina entera. Ignorar sus picos casi no
+cambio lo reconocido en 76 rasgueos reales (de 42 a 44 aceptados), y
+restarla entera se llevaba el La2 y el La3 reales de un Am (de 16 a 2).
 """
 
 import math
@@ -59,8 +69,39 @@ class MedidorArmonico:
             return np.zeros(NOTAS)
         marco = np.asarray(muestras[-self.marco:], dtype=np.float64)
         magnitud = np.abs(np.fft.rfft(marco * self._ventana))
-        return np.array([magnitud[banda].max() if len(banda) else 0.0
-                         for banda in self._bandas])
+        energias = np.zeros(NOTAS)
+        for hz, valor in _picos_de(magnitud, self.sr / self.marco):
+            indice = indice_de_midi(int(round(hz_a_midi(hz))))
+            if indice is not None:
+                energias[indice] = max(energias[indice], valor)
+        for indice, banda in enumerate(self._bandas):
+            if energias[indice] == 0.0 and len(banda):
+                energias[indice] = magnitud[banda].min()
+        return energias
+
+
+def _picos_de(magnitud, resolucion):
+    """Maximos locales de la magnitud dentro del rango de las notas:
+    tuplas (hz, magnitud), de grave a agudo.
+
+    La frecuencia y la magnitud se afinan con una parabola sobre el
+    logaritmo de los tres puntos de la FFT alrededor del maximo: entre punto
+    y punto hay 5.4 Hz, casi un semitono en el registro grave.
+    """
+    desde = max(1, int(midi_a_hz(MIDI_MINIMO - ANCHO_BANDA) / resolucion))
+    hasta = min(len(magnitud) - 2,
+                int(midi_a_hz(MIDI_MAXIMO + ANCHO_BANDA) / resolucion) + 1)
+    centro = magnitud[desde:hasta + 1]
+    izquierda = magnitud[desde - 1:hasta]
+    derecha = magnitud[desde + 1:hasta + 2]
+    picos = []
+    for k in np.nonzero((centro > izquierda) & (centro >= derecha))[0] + desde:
+        a, b, c = np.log(magnitud[k - 1:k + 2] + 1e-12)
+        curvatura = a - 2.0 * b + c
+        corrimiento = 0.5 * (a - c) / curvatura if curvatura else 0.0
+        hz = (k + corrimiento) * resolucion
+        picos.append((float(hz), float(np.exp(b - 0.25 * (a - c) * corrimiento))))
+    return tuple(picos)
 
 
 def indice_de_midi(midi):

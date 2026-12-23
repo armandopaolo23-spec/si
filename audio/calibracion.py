@@ -53,11 +53,18 @@ def estadisticas(valores):
     )
 
 
-def recomendar(nivel_silencio, nivel_tocando, flujo_silencio, flujo_tocando):
-    """Sugiere puerta de ruido y factor de onset a partir de lo medido.
+@dataclass(frozen=True)
+class Puerta:
+    umbral: float            # valor sugerido para --umbral
+    separacion_nivel: float  # cuantas veces sube el nivel al tocar
+    avisos: tuple
 
-    nivel_*  son Estadisticas del RMS por ventana.
-    flujo_*  son Estadisticas del flujo espectral por ventana.
+
+def sugerir_puerta(nivel_silencio, nivel_tocando):
+    """Puerta de ruido a partir del nivel medido en silencio y tocando.
+
+    Solo mira el nivel, que el analizador mide antes de aplicar la puerta:
+    por eso el juego la puede medir sin tocar la puerta que esta usando.
     """
     avisos = []
 
@@ -87,6 +94,19 @@ def recomendar(nivel_silencio, nivel_tocando, flujo_silencio, flujo_tocando):
             f"La separacion de nivel es justa ({separacion_nivel:.1f}x). El "
             f"umbral sugerido queda a medio camino y algun ataque suave se "
             f"puede perder.")
+    return Puerta(umbral=float(umbral),
+                  separacion_nivel=float(separacion_nivel),
+                  avisos=tuple(avisos))
+
+
+def recomendar(nivel_silencio, nivel_tocando, flujo_silencio, flujo_tocando):
+    """Sugiere puerta de ruido y factor de onset a partir de lo medido.
+
+    nivel_*  son Estadisticas del RMS por ventana.
+    flujo_*  son Estadisticas del flujo espectral por ventana.
+    """
+    puerta = sugerir_puerta(nivel_silencio, nivel_tocando)
+    avisos = list(puerta.avisos)
 
     # Factor del onset: el umbral tiene que caer entre el flujo del ruido y
     # el flujo de los ataques. Se toma la media geometrica de la razon, que
@@ -106,9 +126,9 @@ def recomendar(nivel_silencio, nivel_tocando, flujo_silencio, flujo_tocando):
             f"automatico de ganancia activados.")
 
     return Recomendacion(
-        umbral=float(umbral),
+        umbral=puerta.umbral,
         factor=factor,
-        separacion_nivel=float(separacion_nivel),
+        separacion_nivel=puerta.separacion_nivel,
         separacion_flujo=float(separacion_flujo),
         avisos=tuple(avisos),
     )

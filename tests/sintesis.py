@@ -37,6 +37,11 @@ def pulsacion(f0, dur, sr=SR, amplitud=0.15, armonicos=7, decaimiento=3.0,
     x[:largo] += ataque
 
     x *= amplitud / max(np.max(np.abs(x)), 1e-12)
+    # Una cuerda que se apaga con el dedo tarda unos milisegundos; un corte
+    # en seco seria un click que ninguna guitarra hace (y que el detector de
+    # ataques, con razon, ve como un golpe).
+    apagado = min(n, int(0.010 * sr))
+    x[n - apagado:] *= np.linspace(1.0, 0.0, apagado)
     return x
 
 

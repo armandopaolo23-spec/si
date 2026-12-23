@@ -1,0 +1,20 @@
+{
+  "cancion_id": 50,
+  "titulo": "Pasemos a otro tema, de Calamaro",
+  "bpm": 70,
+  "compas": 4,
+  "secciones": [
+    {"nombre": "Cancion", "compases": [
+        ["G"], ["Gaug"], ["Cmaj7"], ["B7"], ["Cmaj7"], ["D"], ["G"], ["D"],
+        ["G"], ["Gaug"], ["Cmaj7"], ["B7"], ["Cmaj7"], ["D"], ["G"], ["D"],
+        ["Cmaj7"], ["Bm"], ["E7"], ["Cmaj7"], ["D"], ["Cmaj7"], ["G"], ["Gaug"],
+        ["Cmaj7"], ["B7"], ["Cmaj7"], ["D"], ["G"], ["D"], ["G"], ["Gaug"],
+        ["Cmaj7"], ["B7"], ["Cmaj7"], ["D"], ["G"], ["D"], ["Cmaj7"], ["Bm"],
+        ["E7"], ["Cmaj7"], ["D"], ["Cmaj7"], ["G"], ["G"], ["Gaug"], ["Cmaj7"],
+        ["B7"], ["Cmaj7"], ["D"], ["G"], ["D"], ["G"], ["Gaug"], ["Cmaj7"],
+        ["B7"], ["Cmaj7"], ["D"], ["G"], ["D"], ["Cmaj7"], ["Bm"], ["E7"],
+        ["Cmaj7"], ["D"], ["Cmaj7"], ["G"], ["Cmaj7"], ["D"], ["Cmaj7"], ["G"]
+    ]}
+  ],
+  "rasgueo": {"subdivision": 8, "golpes": ["D", "-", "D", "U", "-", "U", "D", "U"]}
+}
