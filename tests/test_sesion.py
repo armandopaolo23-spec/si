@@ -1,5 +1,7 @@
 """Pruebas de la maquina de estados del juego. Sin ventana y sin microfono."""
 
+from dataclasses import replace
+
 import pytest
 
 from juego.ajustes import FILAS, Ajustes
@@ -52,6 +54,27 @@ def test_la_seleccion_da_la_vuelta():
     assert s.seleccion == 2      # dio la vuelta
     s.mover_seleccion(1)
     assert s.seleccion == 0
+
+
+def test_buscar_mira_todas_las_pestanas_y_no_le_importan_las_tildes():
+    pistas = [replace(pista_simple(), titulo=titulo, grupo=grupo)
+              for titulo, grupo in (("Canción del Mar", "Canciones"),
+                                    ("Otra", "Canciones"),
+                                    ("Al mar", "Ejercicios"))]
+    s = sesion(pistas)
+    s.mover_seleccion(1)
+    s.buscar("MAR")
+    assert s.indices_en_lista() == [0, 2]
+    assert s.seleccion == 0          # "Otra" ya no esta en la lista
+    s.mover_seleccion(1)
+    assert s.seleccion == 2
+    s.buscar("cancion d")
+    assert s.indices_en_lista() == [0]
+    s.buscar("nada")
+    s.mover_seleccion(1)             # lista vacia: no se cae
+    assert s.indices_en_lista() == []
+    s.buscar(None)
+    assert s.indices_en_lista() == [0, 1]
 
 
 def test_la_seleccion_no_se_mueve_mientras_se_juega():

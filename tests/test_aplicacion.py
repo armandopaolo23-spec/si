@@ -7,6 +7,7 @@ la captura entrega silencio, y sin pantalla, con el driver dummy de SDL.
 
 import json
 import os
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -18,7 +19,8 @@ pygame = pytest.importorskip("pygame")
 
 import juego.aplicacion as aplicacion          # noqa: E402
 from juego.ajustes import FILAS, Ajustes, leer  # noqa: E402
-from juego.sesion import MENU                  # noqa: E402
+from audio.analizador import Analizador        # noqa: E402
+from juego.sesion import JUGANDO, MENU, Sesion  # noqa: E402
 from nucleo.compases import cargar             # noqa: E402
 
 
@@ -38,9 +40,9 @@ class CapturaFalsa:
         return [np.zeros(self.bloque, dtype=np.float32)]
 
 
-def tecla(codigo):
-    return pygame.event.Event(pygame.KEYDOWN, key=codigo, mod=0, unicode="",
-                              scancode=0)
+def tecla(codigo, letra=""):
+    return pygame.event.Event(pygame.KEYDOWN, key=codigo, mod=0,
+                              unicode=letra, scancode=0)
 
 
 def jugar(teclas, ajustes, ruta, monkeypatch):
@@ -153,3 +155,36 @@ def test_en_pausa_r_empieza_de_nuevo(tmp_path, monkeypatch):
     _, sesion = jugar([pygame.K_RETURN, pygame.K_p, pygame.K_r], Ajustes(),
                       tmp_path / "a.json", monkeypatch)
     assert sesion.estado == "jugando" and not sesion.pausada
+
+
+def test_al_buscar_las_letras_se_escriben_y_no_son_atajos():
+    pistas = [replace(cargar("pistas/ejercicios/01_cuerdas_al_aire.json"),
+                      titulo=titulo) for titulo in ("Uno", "Mi canción")]
+    sesion = Sesion(pistas)
+    modo = sesion.modo
+
+    def pulsar(codigo, letra=""):
+        assert aplicacion._manejar_teclado(tecla(codigo, letra), sesion,
+                                           Analizador())
+
+    pulsar(pygame.K_b, "b")
+    assert sesion.busqueda == ""
+    for letra in "mi c":
+        pulsar(ord(letra), letra)      # las teclas de pygame son su codigo
+    assert sesion.busqueda == "mi c"
+    assert sesion.modo == modo
+    assert sesion.estado == MENU
+    assert sesion.seleccion == 1
+    pulsar(pygame.K_BACKSPACE, "\b")
+    assert sesion.busqueda == "mi "
+    pulsar(pygame.K_ESCAPE, "\x1b")          # deja de buscar, no cierra
+    assert sesion.busqueda is None
+
+    pulsar(pygame.K_b, "b")
+    pulsar(pygame.K_z, "z")
+    pulsar(pygame.K_RETURN, "\r")            # nada que tocar
+    assert sesion.estado == MENU
+    pulsar(pygame.K_BACKSPACE, "\b")
+    pulsar(pygame.K_RETURN, "\r")
+    assert sesion.estado == JUGANDO
+    assert sesion.busqueda is None

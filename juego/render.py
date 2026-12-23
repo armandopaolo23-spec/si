@@ -165,7 +165,26 @@ class Renderizador:
                       f"{sesion.ajustes.velocidad:.0f} %",
                       self.ancho - MENU_X, 52, self.fuente_chica, ACENTO)
 
-        # Pestanas: una por grupo de pistas, con cuantas tiene.
+        if sesion.busqueda is None:
+            self._pestanas(sesion)
+            ayuda = ("Flechas eligen y cambian pestana   Enter toca   "
+                     "B busca   M modo   F facil   V velocidad   A ajustes   "
+                     "C calibracion")
+        else:
+            self._texto(f"Buscar: {sesion.busqueda}_", (MENU_X, 86),
+                        self.fuente, ACENTO)
+            ayuda = "Escribe parte del titulo   Flechas eligen   " \
+                    "Enter toca   Esc deja de buscar"
+
+        self._lista_del_menu(sesion)
+        if sesion.indices_en_lista():
+            self._ficha(sesion)
+        self._centrado(ayuda,
+                       self.ancho // 2, self.alto - 30, self.fuente_chica,
+                       TEXTO_TENUE)
+
+    def _pestanas(self, sesion):
+        """Una por grupo de pistas, con cuantas tiene."""
         x = MENU_X
         for grupo in sesion.grupos:
             texto = f"{grupo}  {len(sesion.indices_del_grupo(grupo))}"
@@ -179,16 +198,12 @@ class Renderizador:
                                superficie.get_rect(center=pestana.center))
             x = pestana.right + 10
 
-        self._lista_del_menu(sesion)
-        self._ficha(sesion)
-        self._centrado("Flechas eligen y cambian de pestana   Enter toca   "
-                       "M modo   F facil   V velocidad   A ajustes   "
-                       "C calibracion",
-                       self.ancho // 2, self.alto - 30, self.fuente_chica,
-                       TEXTO_TENUE)
-
     def _lista_del_menu(self, sesion):
-        indices = sesion.indices_del_grupo()
+        indices = sesion.indices_en_lista()
+        if not indices:
+            self._texto("Ninguna pista tiene eso en el titulo.",
+                        (MENU_X + 16, MENU_Y + 8), self.fuente, TEXTO_TENUE)
+            return
         visibles = self._pistas_visibles()
         primero, ultimo = _ventana_menu(len(indices),
                                         indices.index(sesion.seleccion),

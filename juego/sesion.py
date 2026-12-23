@@ -57,6 +57,7 @@ from nucleo.facil import facilitar
 from nucleo.pista import a_velocidad
 from nucleo.puntaje import puntos_por_acierto
 from nucleo.repaso import lo_que_mas_costo, recortar, tramo_dificil
+from nucleo.sincronia import normal
 
 MENU = "menu"
 AJUSTES = "ajustes"
@@ -152,6 +153,7 @@ class Sesion:
 
         self.estado = MENU
         self.seleccion = 0
+        self.busqueda = None     # lo escrito al buscar; None si no se busca
         self.fila_ajuste = 0
         # La calibracion reconoce los acordes abiertos y los de las pistas.
         acordes = dict(ACORDES_ABIERTOS)
@@ -246,12 +248,35 @@ class Sesion:
         grupo = grupo or self.grupo
         return [i for i, pista in enumerate(self.pistas) if pista.grupo == grupo]
 
+    def indices_en_lista(self):
+        """Las pistas que muestra el menu: las de la pestana o, al buscar,
+        las de todas las pestanas con lo escrito en el titulo."""
+        if not self.busqueda:
+            return self.indices_del_grupo()
+        buscado = normal(self.busqueda)
+        return [i for i, pista in enumerate(self.pistas)
+                if buscado in normal(pista.titulo)]
+
+    def buscar(self, texto):
+        """Cambia lo que se busca; con None se deja de buscar.
+
+        No importan las tildes, las mayusculas ni los espacios. Si la pista
+        elegida no esta entre las que quedan, pasa a la primera.
+        """
+        if self.estado != MENU:
+            return
+        self.busqueda = texto
+        indices = self.indices_en_lista()
+        if indices and self.seleccion not in indices:
+            self.seleccion = indices[0]
+
     def mover_seleccion(self, delta):
         """En el menu elige pista; en los ajustes, que ajuste cambiar."""
         if self.estado == MENU:
-            indices = self.indices_del_grupo()
-            posicion = (indices.index(self.seleccion) + delta) % len(indices)
-            self.seleccion = indices[posicion]
+            indices = self.indices_en_lista()
+            if indices:
+                posicion = (indices.index(self.seleccion) + delta) % len(indices)
+                self.seleccion = indices[posicion]
         elif self.estado == AJUSTES:
             self.fila_ajuste = (self.fila_ajuste + delta) % len(FILAS)
 

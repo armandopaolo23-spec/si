@@ -28,7 +28,8 @@ ajustes, se guarda todo lo que se ve ahi, opciones incluidas.
 
 Controles:
     menu         flechas para elegir, Enter para tocar, M para cambiar de
-                 modo, A ajustes, C calibracion, Esc para salir
+                 modo, B para buscar por titulo, A ajustes,
+                 C calibracion, Esc para salir
     ajustes      arriba y abajo eligen, izquierda y derecha cambian,
                  Esc o Enter vuelven al menu
     calibracion  S mide el ruido de la sala, Enter usa la puerta sugerida,

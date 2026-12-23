@@ -36,6 +36,10 @@ ESPERA_AVISO_AUDIO_S = 1.0     # sin audio nuevo por mas de esto, se avisa
 
 def _manejar_teclado(evento, sesion, analizador):
     """Devuelve False si hay que cerrar el juego."""
+    if sesion.estado == MENU and sesion.busqueda is not None:
+        _manejar_busqueda(evento, sesion, analizador)
+        return True
+
     if evento.key == pygame.K_ESCAPE:
         # Desde los resultados Esc cierra, como antes: se vuelve con Enter.
         if sesion.estado in (MENU, RESULTADOS):
@@ -64,6 +68,8 @@ def _manejar_teclado(evento, sesion, analizador):
             sesion.abrir_ajustes()
         elif evento.key == pygame.K_c:
             sesion.abrir_calibracion()
+        elif evento.key == pygame.K_b:
+            sesion.buscar("")
     elif sesion.estado == AJUSTES:
         if evento.key == pygame.K_UP:
             sesion.mover_seleccion(-1)
@@ -95,6 +101,24 @@ def _manejar_teclado(evento, sesion, analizador):
         elif evento.key == pygame.K_d:
             sesion.aplicar_desfase()
     return True
+
+
+def _manejar_busqueda(evento, sesion, analizador):
+    """Mientras se busca, las letras se escriben en vez de ser atajos."""
+    if evento.key == pygame.K_ESCAPE:
+        sesion.buscar(None)
+    elif evento.key == pygame.K_UP:
+        sesion.mover_seleccion(-1)
+    elif evento.key == pygame.K_DOWN:
+        sesion.mover_seleccion(1)
+    elif evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+        if sesion.indices_en_lista():
+            sesion.buscar(None)
+            sesion.empezar(analizador.t_actual)
+    elif evento.key == pygame.K_BACKSPACE:
+        sesion.buscar(sesion.busqueda[:-1])
+    elif evento.unicode.isprintable():
+        sesion.buscar(sesion.busqueda + evento.unicode)
 
 
 def ejecutar(pistas, ajustes, ruta_ajustes=ARCHIVO, dispositivo=None, sr=SR,

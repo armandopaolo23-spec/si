@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 877 pruebas, ~45 s
+python3 -m pytest tests/ -q          # 883 pruebas, ~45 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -258,8 +258,10 @@ Sin el desglose el numero no dice que corregir.
 Controles: en el menu, arriba y abajo eligen, izquierda y derecha (o Tab)
 cambian de pestana entre Ejercicios y Canciones, Enter toca, M cambia de
 modo, F pasa a facil y V baja la velocidad (de a 10 % hasta 50 %, despues
-vuelve a 100 %); jugando, P o espacio pausan y Esc vuelve al menu; en
-resultados, Enter va al menu, R repite y T repasa la parte que mas costo. A la derecha del menu va la ficha de la pista elegida: sus acordes,
+vuelve a 100 %). B busca una pista por titulo en todas las pestanas, sin
+que importen tildes ni mayusculas. Jugando, P o espacio pausan y Esc vuelve al menu; en
+resultados, Enter va al menu, R repite y T repasa la parte que mas costo.
+A la derecha del menu va la ficha de la pista elegida: sus acordes,
 cuanto dura y si tiene karaoke.
 
 En el juego las notas bajan por un mastil: cada carril es una cuerda de su
@@ -396,8 +398,15 @@ B7, C, G y D, cada uno juzgado contra los seis:
 
 Con rasgueos sinteticos de los 61 temas de `canciones.json`, cada uno contra
 los acordes de su tema, acepta el 94.0 % de los correctos (antes 99.5 %) y
-rechaza el 99.81 % de los equivocados (antes 98.3 %). Lo que rechaza de los
-correctos son casi siempre acordes con septimas o novenas.
+rechaza el 99.81 % de los equivocados (antes 98.3 %). Casi todo lo que rechazaba
+de los correctos era un acorde contra otro que lo contiene: G por Gmaj7, E
+por E9 o Emaj7. La nota de mas la ponia el propio acorde: el si de un G trae
+de tercer armonico el fa sostenido de Gmaj7. Ahora una nota que las pedidas
+pueden producir solas no cuenta en contra. En otra medicion, cada acorde de
+las 53 canciones contra los de su cancion y con tres microfonos simulados,
+los correctos pasaron de 96.1 % a 98.9 %. A cambio los equivocados
+aceptados pasaron de 0.25 % a 0.35 %: tocar Gmaj7 donde se pide G ahora
+vale. Con los golpes reales de la medicion no se acepta ninguno de mas.
 
 Em sigue siendo el que mas cuesta con ese microfono (1 de 5 golpes
 aceptados): E2 no llega nunca y la nota que lo separa de B7 cae en una
@@ -629,13 +638,8 @@ Lo que es aproximado:
 - Las que traen rasgueo en canciones.json lo usan (y su compas si es de 3
   o 6); las demas, el clasico D - D U - U D U.
 
-Tocadas con rasgueos simulados perfectos se aceptan 3828 de 3933 acordes
-(97.3%). Lo que falla es siempre un acorde contra otro casi igual de la
-misma cancion: G contra Gmaj7, E contra E9, F7 contra F9, Bb contra
-Ebmmaj13. Difieren en una nota vecina de un armonico de las otras, y el
-reconocedor no los separa. Pasa en 7 canciones: A Kiss to Build a Dream
-On, Ain't Nobody Else Like You, Algo contigo (Rita Payes), As the World
-Caves In, Harvey, Lo hice te deje y That's Life.
+Tocadas con rasgueos simulados perfectos se aceptan los 4008 acordes, tambien
+los que se parecen mucho a otro de la misma cancion (G y Gmaj7, E y E9).
 
 Para el karaoke, la letra va con el nombre del archivo de la pista: la de
 `pistas/canciones/beso-de-josean-log.json` en
