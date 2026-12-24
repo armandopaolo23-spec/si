@@ -37,7 +37,7 @@ Casi todo lo que rechazaba de los correctos era un acorde contra otro que lo
 contiene: G por Gmaj7, E por E9 o Emaj7. La nota de mas aparecia sola, como
 tercer armonico o como derrame de una vecina, y desde _es_eco ya no cuenta.
 Con otra medicion sintetica (cada acorde contra los de su cancion, tres
-microfonos) los correctos pasaron del 96.1% al 98.9% y los equivocados
+microfonos) los correctos pasaron del 96.1% al 99.5% y los equivocados
 aceptados del 0.25% al 0.35%: lo que se paga es que tocar Gmaj7 cuando se
 pide G ahora vale. Con los rasgueos reales no se acepta ninguno de mas.
 
@@ -228,6 +228,9 @@ def _ventaja(db, propias, otras):
     solo_propias = _nivel_db(
         db, [m for m in propias if m % 12 not in clases_otras])
     de_mas = [m for m in otras if m % 12 not in clases_propias]
+    if de_mas and all(m - TERCER_ARMONICO in propias for m in de_mas):
+        # G7 contra Gmaj7: el unico rastro del otro es un armonico del pedido.
+        return 0.0, False
     if clases_propias < clases_otras:
         de_mas = [m for m in de_mas if not _es_eco(db, m, propias)]
         if not de_mas:

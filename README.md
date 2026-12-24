@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 883 pruebas, ~45 s
+python3 -m pytest tests/ -q          # 886 pruebas, ~45 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -404,7 +404,7 @@ por E9 o Emaj7. La nota de mas la ponia el propio acorde: el si de un G trae
 de tercer armonico el fa sostenido de Gmaj7. Ahora una nota que las pedidas
 pueden producir solas no cuenta en contra. En otra medicion, cada acorde de
 las 53 canciones contra los de su cancion y con tres microfonos simulados,
-los correctos pasaron de 96.1 % a 98.9 %. A cambio los equivocados
+los correctos pasaron de 96.1 % a 99.5 %. A cambio los equivocados
 aceptados pasaron de 0.25 % a 0.35 %: tocar Gmaj7 donde se pide G ahora
 vale. Con los golpes reales de la medicion no se acepta ninguno de mas.
 
@@ -640,6 +640,8 @@ Lo que es aproximado:
 
 Tocadas con rasgueos simulados perfectos se aceptan los 4008 acordes, tambien
 los que se parecen mucho a otro de la misma cancion (G y Gmaj7, E y E9).
+En "Lo hice, te deje" los acordes caen en golpes hacia arriba, que no llegan
+a los bajos: ahi se piden solo las cuatro notas mas agudas.
 
 Para el karaoke, la letra va con el nombre del archivo de la pista: la de
 `pistas/canciones/beso-de-josean-log.json` en

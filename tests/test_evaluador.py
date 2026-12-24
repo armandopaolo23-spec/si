@@ -1,5 +1,7 @@
 """Pruebas del evaluador. Logica pura: detecciones inventadas, sin audio."""
 
+from dataclasses import replace
+
 import pytest
 
 from audio.notas import midi_a_hz
@@ -200,6 +202,17 @@ def test_rasguear_otro_acorde_no_acierta():
         ev = Evaluador(pista_de(acorde(1.0, EM, nombre="Em")))
         resultados = ev.avanzar(DESPUES, [rasgueo(1.0, ajeno)])
         assert ACIERTO not in tipos(resultados), ajeno
+
+
+@pytest.mark.parametrize("golpe, tipo", [("U", ACIERTO), ("D", EXTRA)])
+def test_a_un_golpe_hacia_arriba_no_se_le_piden_los_bajos(golpe, tipo):
+    """Hacia arriba la pua toca las cuerdas agudas: un G rasgueado asi no
+    tiene ni el sol ni el si graves, y no por eso esta mal pisado."""
+    sol = (43, 47, 50, 55, 59, 67)
+    pista = replace(pista_de(acorde(1.0, EM)), eventos=(EventoAcorde(
+        t=1.0, dur=1.0, nombre="G", notas=sol, golpe=golpe),))
+    resultados = Evaluador(pista).avanzar(1.0, [rasgueo(1.0, sol[-4:])])
+    assert resultados[0].tipo == tipo
 
 
 def test_una_cuerda_floja_se_perdona_pero_se_informa():

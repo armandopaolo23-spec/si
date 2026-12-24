@@ -185,6 +185,17 @@ def test_un_armonico_del_acorde_pedido_no_lo_vuelve_otro(pedido, rival,
                      acordes=acordes).acertado
 
 
+def test_un_armonico_tampoco_cuenta_si_el_otro_no_contiene_al_pedido():
+    """G7 y Gmaj7 se distinguen por fa y fa#: un G7 trae el fa#4 solo."""
+    acordes = {**ACORDES_ABIERTOS, "G7": (43, 47, 50, 55, 59, 65),
+               "Gmaj7": (43, 47, 50, 55, 59, 66)}
+    energias = energias_de(acordes["G7"])
+    # El fa apenas llega y el fa#, que es armonico del si2, suena mas.
+    energias[65 - MIDI_MINIMO] = energias[66 - MIDI_MINIMO] * 0.5
+    assert reconocer(energias, acordes["G7"], nombre="G7",
+                     acordes=acordes).acertado
+
+
 @pytest.mark.parametrize("nivel, acertado", [(0.2, True), (0.9, False)])
 def test_una_nota_vecina_solo_cuenta_si_suena_casi_igual(nivel, acertado):
     """Cmaj7 es Em con un do3, pegado al si2 de Em. Flojo es lo que derrama
