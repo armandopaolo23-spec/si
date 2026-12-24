@@ -171,6 +171,42 @@ def test_un_acorde_que_contiene_a_otro_decide_por_la_nota_de_mas(tocado):
         assert resultado.acertado == (pedido == tocado), pedido
 
 
+@pytest.mark.parametrize("pedido, rival, notas_rival", [
+    ("G", "Gmaj7", (43, 47, 50, 55, 59, 66)),
+    ("E", "E9", (40, 47, 50, 56, 59, 66)),
+])
+def test_un_armonico_del_acorde_pedido_no_lo_vuelve_otro(pedido, rival,
+                                                         notas_rival):
+    """El si2 de un G trae solo el fa#4 que distingue a Gmaj7: con los dos en
+    la pista, G no se aceptaba nunca aunque se tocara perfecto."""
+    acordes = {**ACORDES_ABIERTOS, rival: notas_rival}
+    midis = ACORDES_ABIERTOS[pedido]
+    assert reconocer(energias_de(midis), midis, nombre=pedido,
+                     acordes=acordes).acertado
+
+
+def test_un_armonico_tampoco_cuenta_si_el_otro_no_contiene_al_pedido():
+    """G7 y Gmaj7 se distinguen por fa y fa#: un G7 trae el fa#4 solo."""
+    acordes = {**ACORDES_ABIERTOS, "G7": (43, 47, 50, 55, 59, 65),
+               "Gmaj7": (43, 47, 50, 55, 59, 66)}
+    energias = energias_de(acordes["G7"])
+    # El fa apenas llega y el fa#, que es armonico del si2, suena mas.
+    energias[65 - MIDI_MINIMO] = energias[66 - MIDI_MINIMO] * 0.5
+    assert reconocer(energias, acordes["G7"], nombre="G7",
+                     acordes=acordes).acertado
+
+
+@pytest.mark.parametrize("nivel, acertado", [(0.2, True), (0.9, False)])
+def test_una_nota_vecina_solo_cuenta_si_suena_casi_igual(nivel, acertado):
+    """Cmaj7 es Em con un do3, pegado al si2 de Em. Flojo es lo que derrama
+    el si; fuerte, es que se toco Cmaj7."""
+    acordes = {**ACORDES_ABIERTOS, "Cmaj7": (48, 52, 55, 59, 64)}
+    energias = con_relleno(fuertes=EM, flojas=[])
+    energias[48 - MIDI_MINIMO] = nivel
+    assert reconocer(energias, EM, nombre="Em",
+                     acordes=acordes).acertado == acertado
+
+
 def test_la_fraccion_minima_es_configurable():
     faltan_dos = [m for m in EM if m not in (40, 47)]
     energias = energias_de(faltan_dos)

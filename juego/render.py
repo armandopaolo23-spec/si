@@ -165,7 +165,26 @@ class Renderizador:
                       f"{sesion.ajustes.velocidad:.0f} %",
                       self.ancho - MENU_X, 52, self.fuente_chica, ACENTO)
 
-        # Pestanas: una por grupo de pistas, con cuantas tiene.
+        if sesion.busqueda is None:
+            self._pestanas(sesion)
+            ayuda = ("Flechas eligen y cambian pestana   Enter toca   "
+                     "B busca   M modo   F facil   V velocidad   A ajustes   "
+                     "C calibracion")
+        else:
+            self._texto(f"Buscar: {sesion.busqueda}_", (MENU_X, 86),
+                        self.fuente, ACENTO)
+            ayuda = "Escribe parte del titulo   Flechas eligen   " \
+                    "Enter toca   Esc deja de buscar"
+
+        self._lista_del_menu(sesion)
+        if sesion.indices_en_lista():
+            self._ficha(sesion)
+        self._centrado(ayuda,
+                       self.ancho // 2, self.alto - 30, self.fuente_chica,
+                       TEXTO_TENUE)
+
+    def _pestanas(self, sesion):
+        """Una por grupo de pistas, con cuantas tiene."""
         x = MENU_X
         for grupo in sesion.grupos:
             texto = f"{grupo}  {len(sesion.indices_del_grupo(grupo))}"
@@ -179,16 +198,12 @@ class Renderizador:
                                superficie.get_rect(center=pestana.center))
             x = pestana.right + 10
 
-        self._lista_del_menu(sesion)
-        self._ficha(sesion.pista_actual)
-        self._centrado("Flechas eligen y cambian de pestana   Enter toca   "
-                       "M modo   F facil   V velocidad   A ajustes   "
-                       "C calibracion",
-                       self.ancho // 2, self.alto - 30, self.fuente_chica,
-                       TEXTO_TENUE)
-
     def _lista_del_menu(self, sesion):
-        indices = sesion.indices_del_grupo()
+        indices = sesion.indices_en_lista()
+        if not indices:
+            self._texto("Ninguna pista tiene eso en el titulo.",
+                        (MENU_X + 16, MENU_Y + 8), self.fuente, TEXTO_TENUE)
+            return
         visibles = self._pistas_visibles()
         primero, ultimo = _ventana_menu(len(indices),
                                         indices.index(sesion.seleccion),
@@ -233,8 +248,9 @@ class Renderizador:
         pygame.draw.rect(self.pantalla, color, caja, width=1, border_radius=10)
         self.pantalla.blit(superficie, superficie.get_rect(center=caja.center))
 
-    def _ficha(self, pista):
+    def _ficha(self, sesion):
         """Lo que trae la pista elegida, en el panel de la derecha."""
+        pista = sesion.pista_actual
         caja = pygame.Rect(FICHA_X, MENU_Y, self.ancho - MENU_X - FICHA_X,
                            self.alto - MENU_Y - 60)
         pygame.draw.rect(self.pantalla, PANEL, caja, border_radius=12)
@@ -282,6 +298,10 @@ class Renderizador:
             self._texto("Karaoke: si" if pista.letra else
                         "Sin letra: python3 bajar_letras.py", (x, y),
                         self.fuente_chica, VERDE if pista.letra else TEXTO_TENUE)
+        if sesion.marca is not None:
+            self._centrado(f"Tu mejor marca asi: {_texto_marca(sesion)}",
+                           caja.centerx, caja.bottom - 60, self.fuente_chica,
+                           VERDE)
         self._centrado("Enter para tocar", caja.centerx, caja.bottom - 34,
                        self.fuente, ACENTO)
 
@@ -471,6 +491,23 @@ class Renderizador:
         self._espera(sesion)
         self._letra(sesion)
         self._pie(sesion)
+        if sesion.pausada:
+            self._pausa(sesion)
+
+    def _pausa(self, sesion):
+        """Cartel sobre el mastil: en pausa, o la cuenta para seguir."""
+        caja = pygame.Rect(0, 0, 440, 120)
+        caja.center = (self.ancho // 2, (CABECERA + self.y_linea) // 2)
+        pygame.draw.rect(self.pantalla, PANEL, caja, border_radius=12)
+        pygame.draw.rect(self.pantalla, ACENTO, caja, width=2, border_radius=12)
+        if sesion.regreso_s is None:
+            titulo, ayuda = "Pausa", "P sigue   R empieza de nuevo   Esc menu"
+        else:
+            titulo = f"Sigue en {math.ceil(sesion.regreso_s)}"
+            ayuda = "Pon las manos en la guitarra"
+        self._centrado(titulo, caja.centerx, caja.y + 24, self.fuente_titulo)
+        self._centrado(ayuda, caja.centerx, caja.y + 76, self.fuente_chica,
+                       TEXTO_TENUE)
 
     def _carriles(self, sesion):
         """La pista por donde bajan las notas: un mastil visto de frente.
@@ -860,12 +897,28 @@ class Renderizador:
             self._centrado(f"empieza en {-sesion.t_pista:.1f} s",
                            self.ancho // 2, self.y_linea - 60, self.fuente,
                            TEXTO_TENUE)
+            self._centrado("P pausa   Esc menu", self.ancho // 2,
+                           self.y_linea - 36, self.fuente_chica, TEXTO_TENUE)
 
     def _resultados(self, sesion):
         resumen = sesion.resumen
         self._texto("Resultados", (MARGEN_LATERAL, 50), self.fuente_titulo)
-        self._texto(f"{sesion.pista_actual.titulo}   (modo {sesion.modo})",
+        parte = ", solo la parte dificil" if sesion.repasando else ""
+        self._texto(f"{sesion.pista_actual.titulo}   (modo {sesion.modo}{parte})",
                     (MARGEN_LATERAL, 98), self.fuente_chica, TEXTO_TENUE)
+        if sesion.nueva_marca:
+            self._derecha("Nueva marca", self.ancho - MARGEN_LATERAL, 58,
+                          self.fuente, VERDE)
+        elif sesion.marca is not None and not sesion.repasando:
+            self._derecha(f"Tu marca: {_texto_marca(sesion)}",
+                          self.ancho - MARGEN_LATERAL, 58, self.fuente_chica,
+                          TEXTO_TENUE)
+        costo = sesion.lo_que_mas_costo
+        if costo:
+            self._texto("Lo que mas costo: " + ",  ".join(
+                f"{nombre} ({_texto_costo(sesion, valor)})"
+                for nombre, valor in costo),
+                (MARGEN_LATERAL, 124), self.fuente_chica, AMBAR)
 
         precision = (100.0 * resumen.aciertos / resumen.total
                      if resumen.total else 0.0)
@@ -890,6 +943,8 @@ class Renderizador:
         filas += [
             ("Racha maxima", f"{resumen.racha_maxima}"),
         ]
+        if sesion.modo == ESPERA:
+            filas.append(("Tiempo de espera", f"{sesion.espera_total_s:.1f} s"))
         # Notas y rasgueos tienen sesgos distintos y se compensan por
         # separado, asi que se informan por separado. En el modo espera el
         # tiempo no se califica y no hay nada que informar.
@@ -906,7 +961,7 @@ class Renderizador:
                            f"{abs(resumen.error_cents_medio):.0f} cents "
                            f"{'agudo' if resumen.error_cents_medio > 0 else 'grave'}")))
 
-        y = 150
+        y = 156
         for etiqueta, valor in filas:
             self._texto(etiqueta, (MARGEN_LATERAL, y), self.fuente_chica,
                         TEXTO_TENUE)
@@ -929,7 +984,9 @@ class Renderizador:
                         (MARGEN_LATERAL, y + 36), self.fuente_chica, TEXTO)
             y += 48
 
-        self._texto("Enter para volver al menu, R para repetir",
+        repaso = (", T para repasar la parte que mas costo"
+                  if sesion.tramo_para_repasar else "")
+        self._texto(f"Enter para volver al menu, R para repetir{repaso}",
                     (MARGEN_LATERAL, y + 20), self.fuente_chica, TEXTO_TENUE)
 
     # ---------------------------------------------------------------- texto
@@ -976,6 +1033,19 @@ def _texto_extras(resumen):
         singular, plural = NOMBRES_MOTIVO.get(motivo, (motivo, motivo))
         partes.append(f"{cantidad} {singular if cantidad == 1 else plural}")
     return f"{resumen.extras}   ({', '.join(partes)})"
+
+
+def _texto_marca(sesion):
+    """La marca con su unidad: aciertos en ritmo, espera en espera."""
+    if sesion.modo == ESPERA:
+        return f"{sesion.marca:.1f} s de espera"
+    return f"{sesion.marca:.0f} % de aciertos"
+
+
+def _texto_costo(sesion, valor):
+    if sesion.modo == ESPERA:
+        return f"{valor:.1f} s"
+    return _plural(valor, "fallo")
 
 
 def _texto_tiempo(error_s):

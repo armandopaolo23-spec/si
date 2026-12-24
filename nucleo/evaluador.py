@@ -76,6 +76,9 @@ TOLERANCIA_TEMPORAL_S = 0.12
 # las notas sueltas se perderian rasgueos bien tocados.
 TOLERANCIA_TEMPORAL_ACORDE_S = 0.25
 TOLERANCIA_CENTS = 35.0
+# Un golpe hacia arriba toca las cuerdas agudas y no llega a los bajos: si el
+# acorde se verifica en uno, se le piden solo sus notas mas agudas.
+CUERDAS_ARRIBA = 4
 
 # Cuanto espera el modo espera a que suene un evento antes de darlo por
 # fallado y seguir. Sin limite, un acorde que el microfono no llega a
@@ -280,7 +283,10 @@ class Evaluador:
         return min(desviaciones, key=abs)
 
     def _juzgar_acorde(self, deteccion, evento):
-        return reconocer(deteccion.energias, evento.midis,
+        midis = evento.midis
+        if evento.golpe is not None and evento.golpe.startswith("U"):
+            midis = midis[-CUERDAS_ARRIBA:]
+        return reconocer(deteccion.energias, midis,
                          nombre=evento.nombre, acordes=self._acordes)
 
     def _juzgar_nota(self, deteccion, evento):

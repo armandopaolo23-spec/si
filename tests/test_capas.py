@@ -24,11 +24,13 @@ PUROS = [
     "nucleo/generador.py",
     "nucleo/acordes.py",
     "nucleo/compases.py",
+    "nucleo/repaso.py",
     "audio/croma.py",
     "juego/sesion.py",
     "juego/geometria.py",
     "juego/ajustes.py",
     "juego/escucha.py",
+    "juego/marcas.py",
 ]
 
 PROHIBIDOS = {"sounddevice", "pygame"}

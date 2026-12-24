@@ -53,7 +53,7 @@ Las pruebas no usan microfono ni audio grabado: todas las señales se
 sintetizan dentro de `tests/sintesis.py`.
 
 ```bash
-python3 -m pytest tests/ -q          # 839 pruebas, ~100 s
+python3 -m pytest tests/ -q          # 886 pruebas, ~45 s
 ```
 
 Con la guitarra, una linea por cada pulsacion detectada:
@@ -258,8 +258,10 @@ Sin el desglose el numero no dice que corregir.
 Controles: en el menu, arriba y abajo eligen, izquierda y derecha (o Tab)
 cambian de pestana entre Ejercicios y Canciones, Enter toca, M cambia de
 modo, F pasa a facil y V baja la velocidad (de a 10 % hasta 50 %, despues
-vuelve a 100 %); jugando, Esc vuelve al menu; en resultados, Enter va al menu y R
-repite. A la derecha del menu va la ficha de la pista elegida: sus acordes,
+vuelve a 100 %). B busca una pista por titulo en todas las pestanas, sin
+que importen tildes ni mayusculas. Jugando, P o espacio pausan y Esc vuelve al menu; en
+resultados, Enter va al menu, R repite y T repasa la parte que mas costo.
+A la derecha del menu va la ficha de la pista elegida: sus acordes,
 cuanto dura y si tiene karaoke.
 
 En el juego las notas bajan por un mastil: cada carril es una cuerda de su
@@ -396,8 +398,15 @@ B7, C, G y D, cada uno juzgado contra los seis:
 
 Con rasgueos sinteticos de los 61 temas de `canciones.json`, cada uno contra
 los acordes de su tema, acepta el 94.0 % de los correctos (antes 99.5 %) y
-rechaza el 99.81 % de los equivocados (antes 98.3 %). Lo que rechaza de los
-correctos son casi siempre acordes con septimas o novenas.
+rechaza el 99.81 % de los equivocados (antes 98.3 %). Casi todo lo que rechazaba
+de los correctos era un acorde contra otro que lo contiene: G por Gmaj7, E
+por E9 o Emaj7. La nota de mas la ponia el propio acorde: el si de un G trae
+de tercer armonico el fa sostenido de Gmaj7. Ahora una nota que las pedidas
+pueden producir solas no cuenta en contra. En otra medicion, cada acorde de
+las 53 canciones contra los de su cancion y con tres microfonos simulados,
+los correctos pasaron de 96.1 % a 99.5 %. A cambio los equivocados
+aceptados pasaron de 0.25 % a 0.35 %: tocar Gmaj7 donde se pide G ahora
+vale. Con los golpes reales de la medicion no se acepta ninguno de mas.
 
 Em sigue siendo el que mas cuesta con ese microfono (1 de 5 golpes
 aceptados): E2 no llega nunca y la nota que lo separa de B7 cae en una
@@ -587,6 +596,31 @@ pantalla va la linea que se canta, celeste hasta donde va, y debajo la que
 sigue. Si alguna linea no se pudo ubicar, tocar.py lo dice al arrancar.
 Cualquier pista puede tener karaoke: pistas/letras/<nombre de la pista>.txt.
 
+## Practicar: pausa, repaso y marcas
+
+```bash
+python3 tocar.py                             # P pausa; T en los resultados
+python3 -m pytest tests/test_repaso.py -v
+```
+
+**Pausa (P o espacio).** Detiene todo, en los dos modos: tampoco corre el
+limite del modo espera, y lo que suene mientras tanto no cuenta. Para
+seguir hay una cuenta de 3 s, que da tiempo de volver a la guitarra. En
+pausa, R empieza la pista de nuevo.
+
+**Repaso (T en los resultados).** Los resultados dicen que acordes costaron
+mas: en el modo ritmo son los fallados, y en el modo espera los que hubo que
+esperar medio segundo o mas. T toca solo los 15 s donde mas se juntan, con
+lo dificil en el medio para practicarlo viniendo del acorde anterior; R
+repite ese tramo y Enter vuelve al menu. No aparece si nada costo o si la
+pista entera dura menos que eso.
+
+**Marcas.** La mejor pasada de cada pista queda en `marcas.json` (no va al
+repositorio) y se ve en la ficha del menu. Hay una por cada modo, dificultad
+y velocidad, porque no son comparables. En el modo ritmo es el porcentaje de
+aciertos; en el modo espera todo termina sonando bien, asi que es el tiempo
+total que la pista estuvo detenida, y gana el menor. Los repasos no cuentan.
+
 ## Las canciones de canciones.json
 
 `pistas/canciones/` tiene 52 canciones mas, armadas con los acordes de su
@@ -604,13 +638,10 @@ Lo que es aproximado:
 - Las que traen rasgueo en canciones.json lo usan (y su compas si es de 3
   o 6); las demas, el clasico D - D U - U D U.
 
-Tocadas con rasgueos simulados perfectos se aceptan 3828 de 3933 acordes
-(97.3%). Lo que falla es siempre un acorde contra otro casi igual de la
-misma cancion: G contra Gmaj7, E contra E9, F7 contra F9, Bb contra
-Ebmmaj13. Difieren en una nota vecina de un armonico de las otras, y el
-reconocedor no los separa. Pasa en 7 canciones: A Kiss to Build a Dream
-On, Ain't Nobody Else Like You, Algo contigo (Rita Payes), As the World
-Caves In, Harvey, Lo hice te deje y That's Life.
+Tocadas con rasgueos simulados perfectos se aceptan los 4008 acordes, tambien
+los que se parecen mucho a otro de la misma cancion (G y Gmaj7, E y E9).
+En "Lo hice, te deje" los acordes caen en golpes hacia arriba, que no llegan
+a los bajos: ahi se piden solo las cuatro notas mas agudas.
 
 Para el karaoke, la letra va con el nombre del archivo de la pista: la de
 `pistas/canciones/beso-de-josean-log.json` en
@@ -669,12 +700,14 @@ nucleo/
   sincronia.py   con la letra sincronizada, los acordes en su tiempo real
   facil.py       modo facil: acordes sin cejilla completa, solo golpes abajo
   evaluador.py   decide acierto, fallo o nota de mas
+  repaso.py      lo que mas costo de una pista y el tramo para repasarlo
   puntaje.py     puntos de un acierto segun la racha
   simulacion.py  toca una pista con detecciones inventadas, para probar
 juego/
   sesion.py      maquina de estados menu / ajustes / calibracion / jugando /
                  resultados (pura)
   ajustes.py     los ajustes de la pantalla y su archivo (pura)
+  marcas.py      la mejor marca de cada pista y su archivo (pura)
   escucha.py     lo que muestra la calibracion: nivel, afinador, cuerdas (pura)
   geometria.py   en que carril y a que altura va cada nota (pura)
   render.py      dibujo con pygame

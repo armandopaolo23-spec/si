@@ -31,8 +31,15 @@ equivocados (Em pasaba por Am); la de notas que distinguen acepta 29 y 1.
 Con rasgueos sinteticos de las 61 canciones de canciones.json, comparando
 contra los acordes de cada cancion, acepta el 94.0% de los correctos (antes
 99.5%) y rechaza el 99.81% de los equivocados (antes 98.26%): es mas
-estricta, que es lo que se eligio. Lo que rechaza de los correctos son casi
-siempre acordes con septimas o novenas.
+estricta, que es lo que se eligio.
+
+Casi todo lo que rechazaba de los correctos era un acorde contra otro que lo
+contiene: G por Gmaj7, E por E9 o Emaj7. La nota de mas aparecia sola, como
+tercer armonico o como derrame de una vecina, y desde _es_eco ya no cuenta.
+Con otra medicion sintetica (cada acorde contra los de su cancion, tres
+microfonos) los correctos pasaron del 96.1% al 99.5% y los equivocados
+aceptados del 0.25% al 0.35%: lo que se paga es que tocar Gmaj7 cuando se
+pide G ahora vale. Con los rasgueos reales no se acepta ninguno de mas.
 
 Contra que acordes se compara: los abiertos basicos mas los de la pista, no
 contra todos los conocidos. Contra los 156 de canciones.json siempre aparece
@@ -74,6 +81,11 @@ MARGEN_PAR_DB = 2.0
 # Si uno contiene al otro, cuantos dB sobre lo tipico del espectro tienen que
 # sonar las notas de mas para contar.
 MARGEN_EXTRA_DB = 4.0
+# Semitonos del tercer armonico de una nota (una octava y una quinta).
+TERCER_ARMONICO = 19
+# Una nota de mas a un semitono de una pedida solo cuenta si suena a lo sumo
+# estos dB menos que ella: con menos es la energia que derrama la pedida.
+MARGEN_VECINA_DB = 9.0
 
 
 @dataclass(frozen=True)
@@ -187,20 +199,43 @@ def _nivel_db(db, midis):
     return float(np.mean(valores)) if valores else None
 
 
+def _es_eco(db, midi, propias):
+    """Si lo que suena en `midi` lo pueden producir solas las notas pedidas.
+
+    Pasa con su tercer armonico (el si2 de un G suena tambien en fa#4, que es
+    lo que distingue a Gmaj7) y con la energia que derrama una vecina de un
+    semitono, que en los graves la FFT no llega a separar.
+    """
+    if midi - TERCER_ARMONICO in propias:
+        return True
+    nivel = _nivel_db(db, (midi,))
+    vecinas = _nivel_db(db, [m for m in propias if abs(m - midi) == 1])
+    return (nivel is not None and vecinas is not None
+            and nivel < vecinas - MARGEN_VECINA_DB)
+
+
 def _ventaja(db, propias, otras):
     """Cuanto mas suena `otras` que `propias`, y si con eso gana.
 
     Se miran solo las notas que los distinguen: de Em contra G, los mi de Em
     contra el re de G. Si uno contiene al otro (A y Amaj7) no hay con que
     comparar de un lado, y lo que decide es si las notas de mas suenan por
-    encima de lo tipico del espectro.
+    encima de lo tipico del espectro, sin contar las que producen solas las
+    pedidas (ver _es_eco).
     """
     clases_propias = {midi % 12 for midi in propias}
     clases_otras = {midi % 12 for midi in otras}
     solo_propias = _nivel_db(
         db, [m for m in propias if m % 12 not in clases_otras])
-    solo_otras = _nivel_db(
-        db, [m for m in otras if m % 12 not in clases_propias])
+    de_mas = [m for m in otras if m % 12 not in clases_propias]
+    if de_mas and all(m - TERCER_ARMONICO in propias for m in de_mas):
+        # G7 contra Gmaj7: el unico rastro del otro es un armonico del pedido.
+        return 0.0, False
+    if clases_propias < clases_otras:
+        de_mas = [m for m in de_mas if not _es_eco(db, m, propias)]
+        if not de_mas:
+            return 0.0, False
+    solo_otras = _nivel_db(db, de_mas)
     tipico = float(np.nanmedian(db))
     if solo_propias is not None and solo_otras is not None:
         ventaja = solo_otras - solo_propias
